@@ -124,6 +124,21 @@ for patch in "${queue[@]}"; do
   fi
 done
 
+# --- workspace ---------------------------------------------------------
+# Create the workspace ledger on first install so the dashboard and
+# panel have something to serve. An existing takedown.db is a live
+# removal ledger and is NEVER touched here.
+workspace_dir="$state_dir/workspace"
+if [[ -f $workspace_dir/takedown.db ]]; then
+  say "workspace present — leaving the ledger untouched"
+  log_line "workspace present: $workspace_dir/takedown.db (untouched)"
+else
+  say "creating workspace at $workspace_dir"
+  log_line "workspace init: $workspace_dir"
+  python3 "$engine_dir/scripts/ryd.py" init --workspace "$workspace_dir" \
+    || fatal "workspace init failed"
+fi
+
 # --- receipt -----------------------------------------------------------
 python3 - "$receipt" "$pin" "$upstream_url" \
   "$(IFS=,; echo "${applied[*]:-}")" "$(IFS=,; echo "${dropped[*]:-}")" <<'PYEOF'
