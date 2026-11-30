@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""somacomarchy.removeyourdata ask: put the local Tessera model in the
+driver's seat of the removal campaign, on this machine only.
+
+Usage:
+  ryd-ask [--drive] [--port N] [question...]
+
+Default mode is counts-only: the model sees the probe's queue counts
+(needs you / waiting / overdue / gone / open clocks / next due) and
+nothing else. No names, no brokers, no identifiers exist in that
+context, so none can leak into it.
+
+--drive mode is the local-agent seat: the model additionally reads
+the engine's own `recap` (the read-only session-start brief upstream
+wrote for agents) from the workspace on THIS machine, and answers
+with a concrete plan: exact ryd.py commands and draft texts, in
+order. The model is local (Tessera serves on loopback), the ledger
+is local, and the conversation never leaves the machine.
+
+Either way, ryd-ask executes nothing. It prints the model's answer
+on stdout; every failure prints its real reason on stdout too (the
+panel's reply area is the error surface). Sending, filing and
+marking are the person's acts, always.
+
+The server is the Tessera plugin's: tesserax serving on 127.0.0.1
+with a kernel-assigned port written to the tessera state dir's port
+file. The model name is read from GET /v1/models; it is never
+invented here.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "omarchy"
+RYD_STATE = STATE / "remove-your-data"
+TESSERA_STATE = STATE / "tessera"
+TIMEOUT_S = 600
+
+SYSTEM = """You are the local agent driving a remove-your-data campaign on this person's own machine. The engine is remove-your-data (Nick Newsom); you direct it through its ryd.py CLI and its dashboard. Laws you never break:
+- Nothing is ever sent by you or by the program. Filings, emails and forms are drafted; the person reads and sends them. Your output is a plan and drafts, never an act.
+- Gone means rechecked: a broker claiming removal is a claim, not a result. A case is gone only after a fresh check finds the listing missing.
+- California residents file through the state DROP system first.
+- Deadlines come from the state law packs, counted from the receipt date the person recorded. No receipt date, no verified clock.
+- If a broker demands government ID, present the safer alternatives; never ask the person for an ID document or number to send.
+Answer plainly, in order, with the exact next actions. When given counts only, do not invent names, brokers, or cases that are not in the context."""
+
+
+def say_fail(msg: str) -> int:
+    print(f"ryd-ask: {msg}")
+    return 0
+
+
+def find_port(arg_port):
+    if arg_port:
+        return arg_port
+    port_file = TESSERA_STATE / "port"
+    try:
+        return int(port_file.read_text().strip())
+    except Exception:
+        return None
+
+
+def http_json(url, payload=None, timeout=10):
+    data = None
+    headers = {}
+    if payload is not None:
+        data = json.dumps(payload).encode()
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode())
+
+
+def probe_counts():
+    probe = Path(__file__).with_name("ryd-probe")
+    try:
+        out = subprocess.run([str(probe)], capture_output=True, text=True, timeout=30)
+        return json.loads(out.stdout)
+    except Exception:
+        return None
+
+
+def engine_recap():
+    receipt = RYD_STATE / "install-receipt.json"
+    engine = RYD_STATE / "engine" / "scripts" / "ryd.py"
+    workspace = RYD_STATE / "workspace"
+    if not engine.exists() or not receipt.exists():
+        return None
+    try:
+        out = subprocess.run(
+            ["python3", str(engine), "recap", "--workspace", str(workspace)],
+            capture_output=True, text=True, timeout=60,
+        )
+        return (out.stdout or "").strip() or None
+    except Exception:
+        return None
+
+
+def main(argv):
+    drive = "--drive" in argv
+    argv = [a for a in argv if a != "--drive"]
+    port = None
+    if "--port" in argv:
+        i = argv.index("--port")
+        try:
+            port = int(argv[i + 1])
+        except Exception:
+            return say_fail("--port needs a number")
+        argv = argv[:i] + argv[i + 2:]
+    question = " ".join(argv).strip()
+
+    port = find_port(port)
+    if not port:
+        return say_fail(
+            "no Tessera port found. Start the Tessera server from its panel first; "
+            "ryd-ask talks to the running local model, it does not start one."
+        )
+    base = f"http://127.0.0.1:{port}"
+    try:
+        models = http_json(f"{base}/v1/models", timeout=3)
+        model = models["data"][0]["id"]
+    except Exception:
+        return say_fail(
+            f"no model answering on port {port}. Is the Tessera server up?"
+        )
+
+    counts = probe_counts()
+    if counts is None:
+        return say_fail("ryd-probe did not answer; engine state unknown.")
+
+    parts = ["Current queue state (from ryd-probe, counts only):",
+             json.dumps(counts, indent=2)]
+    if drive:
+        recap = engine_recap()
+        if recap is None:
+            return say_fail(
+                "drive mode needs the installed engine's recap; the engine "
+                "did not answer. Run ryd-install first."
+            )
+        parts += ["", "Engine recap for this workspace (local data, this machine only):",
+                  recap]
+        default_q = ("Give the concrete plan for the next pass: exact ryd.py "
+                     "commands and any draft texts, in order, each marked with "
+                     "what the person must approve before it happens.")
+    else:
+        default_q = ("What should the person do next, in order? Keep it to "
+                     "the few actions that matter.")
+    parts += ["", "Question:", question or default_q]
+
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": SYSTEM},
+            {"role": "user", "content": "\n".join(parts)},
+        ],
+        "max_tokens": 2048,
+    }
+    try:
+        resp = http_json(f"{base}/v1/chat/completions", payload=body, timeout=TIMEOUT_S)
+        text = resp["choices"][0]["message"]["content"].strip()
+    except Exception as exc:
+        return say_fail(f"the model did not answer ({exc}).")
+    print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

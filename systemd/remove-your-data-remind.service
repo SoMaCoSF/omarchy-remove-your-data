@@ -2,12 +2,12 @@
 #
 # Runs bin/ryd-remind once: it pings the user ONLY when the
 # Remove Your Data queue has Needs you or Overdue rows (upstream's own rule)
-# and is silent otherwise. Driven by ryd-remind.timer.
+# and is silent otherwise. Driven by remove-your-data-remind.timer.
 #
 # To enable (per user, after installing the plugin):
-#   cp ryd-remind.service ryd-remind.timer ~/.config/systemd/user/
+#   cp remove-your-data-remind.service remove-your-data-remind.timer ~/.config/systemd/user/
 #   systemctl --user daemon-reload
-#   systemctl --user enable --now ryd-remind.timer
+#   systemctl --user enable --now remove-your-data-remind.timer
 # Adjust the ExecStart path below if the panel is installed somewhere
 # other than ~/.local/share/omarchy/remove-your-data-panel.
 

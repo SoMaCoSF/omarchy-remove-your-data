@@ -36,7 +36,7 @@ flowchart LR
         SVC["Service.qml<br/>probe warm, serve lifecycle"]
         PROBE["bin/ryd-probe<br/>counts-only JSON"]
         REMIND["bin/ryd-remind<br/>notify rule"]
-        TIMER["systemd user timer<br/>ryd-remind.timer"]
+        TIMER["systemd user timer<br/>remove-your-data-remind.timer"]
     end
     subgraph engine["Engine (pinned upstream + patch queue)"]
         RYD["remove-your-data @ pin<br/>+ patches per docs/PATCHES.md"]
@@ -137,7 +137,7 @@ entirely.
 The plugin implements exactly the host side of that contract:
 
 - bin/ryd-install registers one systemd user timer
-  (ryd-remind.timer). One timer, one re-invocation, nothing
+  (remove-your-data-remind.timer). One timer, one re-invocation, nothing
   resident.
 - bin/ryd-remind runs the read-only queue read and applies the
   printed rule: it surfaces a notification only when needs-you or
@@ -336,3 +336,46 @@ rule: file only where a listing is actually found), CA DROP first
 for California residents, drafts always awaiting the person's own
 send. The workspace created for a real run is the same workspace the
 panel and reminder read; an engine update never touches it.
+
+## The Tessera tie-in (SOM-DOC-10973, founder-directed 2026-11-30)
+
+The engine upstream is built to be driven by an agent ("just point
+your AI at it"). On an Omarchy machine, the agent that should hold
+that seat is the one already living there: Tessera's local model,
+served by the somacomarchy.tessera plugin. The tie is contractual,
+not entangled: this plugin consumes the Tessera server's existing
+public contract (port file in the tessera state dir, GET /v1/models,
+POST /v1/chat/completions), the same contract the tessera panel's own
+ask uses. Neither plugin depends on the other's code.
+
+**bin/ryd-ask** is the seam, in two modes:
+
+- Counts mode (default): the model receives the probe's queue
+  counts and nothing else. It advises on next actions. The panel's
+  privacy contract survives intact: no identifier exists in the
+  context, so none can be repeated, logged, or leaked by the model.
+- Drive mode (--drive): the model additionally receives the
+  engine's own `recap`, the read-only session-start brief upstream
+  wrote for agents. It answers with a concrete plan: exact ryd.py
+  commands and draft texts, in order, each marked with what the
+  person must approve. This is the local-agent seat the founder
+  described: hand the skill to the local agent and let it execute
+  the campaign's thinking, while every act stays the person's.
+
+ryd-ask executes nothing in either mode. Its system prompt carries
+the campaign's laws (nothing is sent by the program; gone means
+rechecked; California files DROP first; ID demands get the
+alternatives ladder). The model name is read from the server, never
+invented. If Tessera is not serving, ryd-ask says so and stops; the
+plugin never starts a model server as a side effect of a question.
+
+The panel surfaces both modes as buttons in the What's next
+section: Ask Tessera (counts) and Drive with Tessera (recap). The
+answer lands in the panel's notice area, the same surface every
+other bin reports through.
+
+Why local matters here, stated once: the hosted alternative in
+upstream's own README is a cloud bot. Intake data in a cloud chat
+is the exposure this whole tool exists to reduce. A model on the
+same machine as the ledger keeps the campaign's data exactly where
+the doctrine puts it: at home.

@@ -44,13 +44,14 @@ Item {
   }
   readonly property string servePath: pluginDir + "bin/ryd-serve"
   readonly property string nextPath: pluginDir + "bin/ryd-next"
+  readonly property string askPath: pluginDir + "bin/ryd-ask"
   readonly property string remindPath: pluginDir + "bin/ryd-remind"
   readonly property string dashboardOpenPath: pluginDir + "bin/ryd-dashboard-open"
   readonly property string installPath: pluginDir + "bin/ryd-install"
   readonly property string updatePath: pluginDir + "bin/ryd-update"
 
   // Reminder row state. The cadence itself is a systemd user timer
-  // (ryd-remind.timer, installed by bin/ryd-install);
+  // (remove-your-data-remind.timer, installed by bin/ryd-install);
   // upstream has no daemon by design and the host supplies the
   // cadence. v0.1.0 reads the timer's enabled state directly and
   // shows the outcome of reminder runs triggered from this panel;
@@ -141,6 +142,18 @@ Item {
   }
 
   Process {
+    id: askProcess
+    running: false
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: function (text) {
+        root.notice = String(text || "").trim()
+        probe.refresh()
+      }
+    }
+  }
+
+  Process {
     id: remindProcess
     running: false
     stdout: StdioCollector {
@@ -155,13 +168,13 @@ Item {
   Process {
     id: timerProcess
     running: false
-    command: ["systemctl", "--user", "is-enabled", "ryd-remind.timer"]
+    command: ["systemctl", "--user", "is-enabled", "remove-your-data-remind.timer"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: function (text) {
         var v = String(text || "").trim()
         root.timerState = v === "enabled"
-          ? "timer enabled: ryd-remind.timer (cadence from the workspace settings)"
+          ? "timer enabled: remove-your-data-remind.timer (cadence from the workspace settings)"
           : "timer not enabled (" + (v !== "" ? v : "no answer") + ")"
       }
     }
@@ -215,7 +228,7 @@ Item {
           property bool live: probe.alert
           property bool spinning: lifecycleProcess.running
             || engineProcess.running || nextProcess.running
-            || remindProcess.running
+            || askProcess.running || remindProcess.running
           onLiveChanged: requestPaint()
 
           RotationAnimator on rotation {
@@ -434,6 +447,37 @@ Item {
             Text {
               Layout.fillWidth: true
               text: "Prepares drafts for your approval. Nothing is sent."
+              color: Qt.darker(Color.foreground, 1.5)
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.Wrap
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Style.space(8)
+
+            Button {
+              text: askProcess.running ? "Asking…" : "Ask Tessera"
+              enabled: probe.installed && !askProcess.running
+              onClicked: {
+                askProcess.command = [root.askPath]
+                askProcess.running = true
+              }
+            }
+
+            Button {
+              text: "Drive with Tessera"
+              enabled: probe.installed && !askProcess.running
+              onClicked: {
+                askProcess.command = [root.askPath, "--drive"]
+                askProcess.running = true
+              }
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: "The local model advises (Ask) or plans with the engine's recap (Drive). It executes nothing; you approve every act."
               color: Qt.darker(Color.foreground, 1.5)
               font.pixelSize: Style.font.caption
               wrapMode: Text.Wrap

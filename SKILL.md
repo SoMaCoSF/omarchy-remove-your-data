@@ -71,6 +71,15 @@ commands, inside the workspace.
   they approved. Never run it merely to answer a status question; the
   probe is the read path. After a pass, report counts and how many
   drafts were prepared, by group, no contents.
+- **ryd-ask [--drive] [question]**: puts the local Tessera model in
+  the driver's seat. Default mode is counts-only: the model sees the
+  probe's counts and nothing else, and advises on next actions.
+  --drive adds the engine's own recap (the read-only agent brief) so
+  the model can return a concrete plan with exact commands and
+  drafts. ryd-ask executes nothing in either mode; it prints the
+  model's answer, and every send or filing stays the person's act.
+  The model is the Tessera plugin's local server; if it is not
+  serving, ryd-ask says so and stops.
 - **ryd-remind**: runs the queue read and applies the engine's
   notify rule: it speaks only when needs-you or overdue is non-zero.
   This is the scheduled-act bin. Silence from it is a success state,

@@ -124,6 +124,16 @@ cadence (default weekly), anonymity mode, per-person timezone and
 paused state. Edit those in the dashboard's settings page or the
 workspace files, where upstream put them.
 
+## The local agent seat (Tessera)
+
+Upstream built this engine to be driven by an agent. On Omarchy,
+that agent is the local one: `ryd-ask` talks to the Tessera server
+the somacomarchy.tessera plugin runs on this machine. Counts mode
+hands the model the queue counts and nothing else, and it advises.
+`ryd-ask --drive` adds the engine's own recap, and the model returns
+a concrete plan with exact commands and drafts. It executes
+nothing; every act stays yours. No cloud bot ever sees the intake.
+
 ## The dashboard
 
 The dashboard is upstream's own server, not a re-render: the roster,
