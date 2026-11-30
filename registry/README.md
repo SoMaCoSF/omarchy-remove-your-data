@@ -57,3 +57,14 @@ lane `ryd-broker` (type 0x520), defined in mint_registry.py. The
 lane graduates into the substrate's lanes.json when the founder's
 K1 rulings land. MANIFEST.json carries the record count, the head
 hash, and the chain verification counts for the seed.
+
+## Submissions are live
+
+The mirror is live on Supabase and `registry/mirror.json` carries the
+project URL and the publishable key. That key is public by design: row
+level security lets it read this mirror and insert into the submissions
+inbox, and nothing else. Anyone running the plugin can publish broker
+intel with `bin/ryd-submit`; a submission lands as pending and enters
+the chain only when the registry writer accepts it after checking the
+evidence. The writer runs through the Supabase Management API, never
+through the publishable key.

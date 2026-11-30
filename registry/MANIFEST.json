@@ -1,7 +1,7 @@
 {
   "registry": "ryd-broker",
   "records": 34,
-  "head_hash": "526d3e64ab3bf61474caa433734069688918b99da1fcf44f58d8bbe21f77f6e6",
+  "head_hash": "46d7a50aecd7272151b8c7afabbdf509032e4f7add0f81280f020f6810c49d36",
   "chain": {
     "CHAIN": [
       34,
@@ -26,5 +26,6 @@
     "status": "PROVISIONAL"
   },
   "source_pin": "e5d69b239b13b1802d8812d37926b46a3cea90de",
-  "provisional": true
+  "provisional": true,
+  "head_correction": "2026-11-30: head_hash corrected to the records.jsonl chain head (zoominfo). The previous value 526d3e64... appears nowhere in records.jsonl; chain re-verified 34/0 CHAIN, 34/0 HASH after correction."
 }
