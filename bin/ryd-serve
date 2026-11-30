@@ -1,0 +1,98 @@
+#!/bin/bash
+# somacomarchy.removeyourdata serve guard: start/stop the upstream
+# remove-your-data dashboard (python3 scripts/ryd.py serve).
+#
+# The dashboard is upstream's own: loopback-only by its design
+# (127.0.0.1:8765, Host-header checked, no login). This wrapper only
+# manages the process: it refuses to start when the engine is not
+# installed or no workspace DB exists, runs the server with
+# cwd=<workspace> (upstream resolves evidence/exports relative to the
+# workspace), and tracks it with a pid file in the state dir.
+#
+# Usage: ryd-serve start | stop | status
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/remove-your-data"
+engine_dir="$state_dir/engine"
+workspace="$state_dir/workspace"
+pid_file="$state_dir/serve.pid"
+log_file="$state_dir/logs/serve.log"
+port=8765
+
+say() { echo "ryd-serve: $1"; }
+
+alive_pid() {
+  local p=""
+  if [[ -f $pid_file ]]; then
+    read -r p < "$pid_file" || p=""
+  fi
+  if [[ -n $p ]] && kill -0 "$p" 2>/dev/null; then
+    echo "$p"
+    return 0
+  fi
+  return 1
+}
+
+port_up() {
+  (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null && exec 3>&- 3<&-
+}
+
+case "${1:-}" in
+  start)
+    if [[ ! -f $engine_dir/scripts/ryd.py ]]; then
+      say "engine not installed (no $engine_dir/scripts/ryd.py); run the plugin installer first"
+      exit 1
+    fi
+    if [[ ! -f $workspace/takedown.db ]]; then
+      say "no workspace database at $workspace/takedown.db; nothing to serve yet"
+      exit 1
+    fi
+    if p="$(alive_pid)"; then
+      say "already running (pid $p) on 127.0.0.1:$port"
+      exit 0
+    fi
+    mkdir -p "$state_dir/logs"
+    (
+      cd "$workspace" || exit 1
+      nohup python3 "$engine_dir/scripts/ryd.py" serve \
+        --workspace "$workspace" --host 127.0.0.1 --port "$port" \
+        >> "$log_file" 2>&1 &
+      echo $! > "$pid_file"
+    )
+    sleep 1
+    if p="$(alive_pid)"; then
+      say "started (pid $p) on 127.0.0.1:$port; log: $log_file"
+    else
+      say "server exited during start; see $log_file"
+      rm -f "$pid_file"
+      exit 1
+    fi
+    ;;
+  stop)
+    if p="$(alive_pid)"; then
+      kill "$p" 2>/dev/null || true
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 "$p" 2>/dev/null || break
+        sleep 0.3
+      done
+      kill -9 "$p" 2>/dev/null || true
+      rm -f "$pid_file"
+      say "stopped (pid $p)"
+    else
+      rm -f "$pid_file"
+      say "not running"
+    fi
+    ;;
+  status)
+    if p="$(alive_pid)"; then
+      echo "up (pid $p) on 127.0.0.1:$port"
+    elif port_up; then
+      echo "up (unmanaged process) on 127.0.0.1:$port"
+    else
+      echo "down (port $port)"
+    fi
+    ;;
+  *)
+    echo "usage: ryd-serve start | stop | status" >&2
+    exit 2
+    ;;
+esac

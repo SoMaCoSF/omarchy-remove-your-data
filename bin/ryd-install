@@ -1,0 +1,148 @@
+#!/bin/bash
+# somacomarchy.removeyourdata engine installer: clone upstream remove-your-data,
+# check out the pinned master, and apply the plugin's disclosed patch
+# queue (docs/PATCHES.md, SOM-DOC-10971) in order.
+#
+# Upstream: https://github.com/k7cfo/remove-your-data (Apache-2.0,
+# (c) 2026 Nick Newsom). The engine is upstream's code; the plugin adds
+# only the patches named in PATCHES.md, each an open upstream PR by
+# nixfred, applied locally until Nick merges it. When a PR merges
+# upstream, ryd-update drops it from the queue (graduation).
+#
+# Drop discipline (same at install time as in the verification run):
+# a patch that fails `git apply` gets one `git apply --3way` attempt;
+# if it still fails it is logged, recorded in the receipt as dropped,
+# and skipped -- never hand-edited, never forced. Two exceptions are
+# FATAL (exit non-zero): PR #25 (clock-table migration FK corruption)
+# and PR #47 (consent fails open). Shipping without either is shipping
+# a known data-corruption / fail-open-consent defect, so the install
+# refuses instead.
+#
+# Idempotent: re-running resets the engine checkout to the pin and
+# re-applies the queue from scratch. One line per act is appended to
+# logs/install.log under the plugin state dir, and the outcome is
+# written to install-receipt.json.
+#
+# Usage: ryd-install
+
+set -u
+
+pin="e5d69b239b13b1802d8812d37926b46a3cea90de"
+upstream_url="https://github.com/k7cfo/remove-your-data"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/remove-your-data"
+engine_dir="$state_dir/engine"
+log_dir="$state_dir/logs"
+log_file="$log_dir/install.log"
+receipt="$state_dir/install-receipt.json"
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+patches_dir="$script_dir/../patches"
+
+mkdir -p "$log_dir"
+
+say() {
+  echo "ryd-install: $1" | systemd-cat -t ryd-install 2>/dev/null || true
+  echo "ryd-install: $1"
+}
+
+log_line() {
+  echo "$(date -Is) $1" >> "$log_file"
+}
+
+fatal() {
+  say "FATAL: $1"
+  log_line "fatal: $1"
+  exit 1
+}
+
+if [[ ! -d $patches_dir ]]; then
+  fatal "patch queue not found at $patches_dir"
+fi
+
+# --- clone or fetch ---------------------------------------------------
+if [[ -d $engine_dir/.git ]]; then
+  say "engine checkout present — fetching upstream"
+  log_line "fetch upstream (engine present)"
+  git -C "$engine_dir" fetch -q origin || fatal "git fetch failed in $engine_dir"
+else
+  say "cloning $upstream_url into $engine_dir"
+  log_line "clone $upstream_url -> $engine_dir"
+  git clone -q "$upstream_url" "$engine_dir" || fatal "git clone failed"
+fi
+
+# --- reset to the pin --------------------------------------------------
+git -C "$engine_dir" checkout -q -f "$pin" || fatal "cannot check out pin $pin"
+git -C "$engine_dir" reset -q --hard "$pin" || fatal "cannot reset engine to pin $pin"
+git -C "$engine_dir" clean -fdq
+log_line "engine reset to pin $pin"
+say "engine at pin $pin"
+
+# --- apply the queue ---------------------------------------------------
+applied=()
+dropped=()
+shopt -s nullglob
+queue=("$patches_dir"/*.patch)
+if [[ ${#queue[@]} -eq 0 ]]; then
+  fatal "patch queue is empty in $patches_dir"
+fi
+for patch in "${queue[@]}"; do
+  base="$(basename "$patch")"
+  if [[ $base =~ pr([0-9]+)\.patch ]]; then
+    pr="${BASH_REMATCH[1]}"
+  else
+    pr="?"
+  fi
+  how=""
+  if git -C "$engine_dir" apply --check "$patch" 2>/dev/null; then
+    git -C "$engine_dir" apply "$patch" && how="apply"
+  fi
+  if [[ -z $how ]]; then
+    if git -C "$engine_dir" apply --3way "$patch" 2>/dev/null \
+       && ! grep -rlq '^<<<<<<<' "$engine_dir/scripts" "$engine_dir/tests" 2>/dev/null; then
+      how="3way"
+    fi
+  fi
+  if [[ -n $how ]]; then
+    # Commit each applied patch in the managed checkout so a later
+    # failure can roll back to exactly this state.
+    git -C "$engine_dir" add -A
+    git -C "$engine_dir" -c user.email=ryd@omarchy.local \
+      -c user.name=ryd-install commit -qm "ryd-baseline: apply PR #$pr ($base)"
+    applied+=("#$pr")
+    say "applied PR #$pr ($base, $how)"
+    log_line "patch applied: #$pr ($base, $how)"
+  else
+    # Roll back any partial / conflict-marker state from the failed
+    # attempt; previously applied patches are commits and survive.
+    git -C "$engine_dir" reset -q --hard HEAD 2>/dev/null
+    git -C "$engine_dir" clean -fdq
+    dropped+=("#$pr")
+    say "DROPPED PR #$pr ($base): does not apply cleanly or via --3way"
+    log_line "patch dropped: #$pr ($base) — apply and --3way both failed"
+    if [[ $pr == "25" || $pr == "47" ]]; then
+      fatal "PR #$pr is load-bearing (see docs/PATCHES.md); refusing to ship an engine without it"
+    fi
+  fi
+done
+
+# --- receipt -----------------------------------------------------------
+python3 - "$receipt" "$pin" "$upstream_url" \
+  "$(IFS=,; echo "${applied[*]:-}")" "$(IFS=,; echo "${dropped[*]:-}")" <<'PYEOF'
+import json, sys, datetime
+receipt_path, pin, url, applied_s, dropped_s = sys.argv[1:6]
+def lst(s):
+    return [x for x in s.split(",") if x]
+data = {
+    "pin": pin,
+    "patches_applied": lst(applied_s),
+    "patches_dropped": lst(dropped_s),
+    "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    "upstream_url": url,
+}
+with open(receipt_path, "w") as f:
+    json.dump(data, f, indent=2)
+    f.write("\n")
+PYEOF
+log_line "receipt written: $receipt (applied: ${applied[*]:-none}; dropped: ${dropped[*]:-none})"
+say "done — applied: ${applied[*]:-none}${dropped:+; dropped: ${dropped[*]}}"
+say "receipt: $receipt"
+exit 0

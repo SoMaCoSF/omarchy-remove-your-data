@@ -1,0 +1,24 @@
+# somacomarchy.removeyourdata reminder timer (user unit).
+#
+# Daily morning run of ryd-remind.service. Upstream's household
+# cadence default is weekly (cadence_hours=168); a daily timer is
+# safe because the reminder is silent unless something needs the
+# user or is overdue, and Persistent=true catches a missed morning
+# after the machine was off.
+#
+# To enable (per user, after installing the plugin):
+#   cp ryd-remind.service ryd-remind.timer ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now ryd-remind.timer
+
+[Unit]
+Description=Daily morning Remove Your Data reminder
+
+[Timer]
+OnCalendar=*-*-* 09:00:00
+Persistent=true
+RandomizedDelaySec=300
+Unit=ryd-remind.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,226 @@
+diff --git a/scripts/ryd.py b/scripts/ryd.py
+index 7d12389..a8b5dc8 100755
+--- a/scripts/ryd.py
++++ b/scripts/ryd.py
+@@ -10,6 +10,7 @@ import csv
+ import io
+ import json
+ import os
++import socket
+ import sqlite3
+ import stat
+ import sys
+@@ -1719,14 +1720,22 @@ def add_family_member(con: sqlite3.Connection, fields: dict[str, str]) -> int:
+     return pid
+ 
+ 
++def row_id(raw: str | None) -> int:
++    """Parse a posted row id; anything SQLite cannot bind is a plain bad request."""
++    value = int((raw or "0").strip() or "0")
++    if not 0 <= value <= 2**63 - 1:
++        raise ValueError("That id is out of range.")
++    return value
++
++
+ def apply_roster_post(con: sqlite3.Connection, fields: dict[str, str]) -> str:
+     action = fields.get("action", "")
+     if action == "add_ident":
+-        pid = int(fields.get("person_id", "0"))
++        pid = row_id(fields.get("person_id"))
+         add_identifier(con, pid, fields.get("kind", "alias"), fields.get("value", ""))
+         return f"/roster?p={pid}"
+     if action == "delete_ident":
+-        iid = int(fields.get("ident_id", "0"))
++        iid = row_id(fields.get("ident_id"))
+         row = con.execute(
+             "SELECT person_id FROM identifier WHERE id = ?", (iid,)
+         ).fetchone()
+@@ -1735,7 +1744,7 @@ def apply_roster_post(con: sqlite3.Connection, fields: dict[str, str]) -> str:
+             refresh_family_intake(con, int(row["person_id"]))
+         return f"/roster?p={row['person_id']}" if row else "/roster"
+     if action == "toggle_scan":
+-        iid = int(fields.get("ident_id", "0"))
++        iid = row_id(fields.get("ident_id"))
+         con.execute(
+             "UPDATE identifier SET scan = CASE scan WHEN 1 THEN 0 ELSE 1 END WHERE id = ?",
+             (iid,),
+@@ -1748,7 +1757,7 @@ def apply_roster_post(con: sqlite3.Connection, fields: dict[str, str]) -> str:
+         pid = add_family_member(con, fields)
+         return f"/roster?p={pid}"
+     if action == "set_consent":
+-        pid = int(fields.get("person_id", "0"))
++        pid = row_id(fields.get("person_id"))
+         consent = fields.get("consent_basis", "unconfirmed")
+         if consent not in CONSENT:
+             consent = "unconfirmed"
+@@ -2284,6 +2293,10 @@ def preview_mode() -> bool:
+     return os.environ.get("RYD_PREVIEW", "").strip().lower() in ("1", "true", "yes")
+ 
+ 
++class ThreadingHTTPServerV6(ThreadingHTTPServer):
++    address_family = socket.AF_INET6
++
++
+ def serve(db: Path, host: str, port: int, *, allow_preview: bool = False) -> None:
+     loopback = host in ("127.0.0.1", "localhost", "::1")
+     remote_preview = allow_preview and preview_mode()
+@@ -2313,8 +2326,14 @@ def serve(db: Path, host: str, port: int, *, allow_preview: bool = False) -> Non
+         migrate(con)
+     Handler.db_path = db
+     Handler.allow_remote_preview = remote_preview
+-    httpd = ThreadingHTTPServer((host, port), Handler)
+-    print(f"Dashboard http://{host}:{port}/  (db {db})", file=sys.stderr)
++    server_cls = ThreadingHTTPServerV6 if ":" in host else ThreadingHTTPServer
++    try:
++        httpd = server_cls((host, port), Handler)
++    except (OSError, OverflowError) as exc:
++        print(f"Cannot listen on {host}:{port}: {exc}", file=sys.stderr)
++        sys.exit(2)
++    shown = f"[{host}]" if ":" in host else host
++    print(f"Dashboard http://{shown}:{port}/  (db {db})", file=sys.stderr)
+     httpd.serve_forever()
+ 
+ 
+@@ -2328,6 +2347,11 @@ def cmd_init(args: argparse.Namespace) -> int:
+     return 0
+ 
+ 
++def clear_sample(con: sqlite3.Connection) -> None:
++    """Real data entered by the CLI means this is no longer a synthetic demo database."""
++    con.execute("DELETE FROM config WHERE key = 'sample'")
++
++
+ def cmd_serve(args: argparse.Namespace) -> int:
+     if args.demo:
+         workspace = Path(args.workspace) if args.workspace else Path("/tmp/ryd-demo")
+@@ -2382,6 +2406,7 @@ def cmd_add_person(args: argparse.Namespace) -> int:
+                     "consent_basis": args.consent,
+                 },
+             )
++            clear_sample(con)
+             con.commit()
+     except ValueError as exc:
+         print(exc, file=sys.stderr)
+@@ -2395,6 +2420,7 @@ def cmd_add_ident(args: argparse.Namespace) -> int:
+     try:
+         with connect(db, readonly=False) as con:
+             add_identifier(con, args.person_id, args.kind, args.value)
++            clear_sample(con)
+             con.commit()
+     except (ValueError, sqlite3.Error) as exc:
+         print(exc, file=sys.stderr)
+diff --git a/tests/test_ryd.py b/tests/test_ryd.py
+index 02e0f06..4a1a0c3 100644
+--- a/tests/test_ryd.py
++++ b/tests/test_ryd.py
+@@ -292,6 +292,25 @@ class HttpTests(WorkspaceCase):
+         self.assertEqual(status, 303)
+         self.assertEqual(headers["location"], "/settings?ok=Saved.")
+ 
++    def test_huge_row_ids_redirect_with_an_error(self) -> None:
++        host = f"127.0.0.1:{self.port}"
++        huge = "99999999999999999999"
++        for fields in (
++            {"action": "add_ident", "person_id": huge, "kind": "alias", "value": "x"},
++            {"action": "toggle_scan", "ident_id": huge},
++            {"action": "delete_ident", "ident_id": huge},
++            {"action": "set_consent", "person_id": huge, "consent_basis": "authorized_agent"},
++        ):
++            with self.subTest(action=fields["action"]):
++                status, headers, _ = self.request(
++                    "POST",
++                    "/roster",
++                    urlencode(fields),
++                    {"Host": host, "Origin": f"http://{host}", "Content-Type": "application/x-www-form-urlencoded"},
++                )
++                self.assertEqual(status, 303)
++                self.assertIn("/roster?err=", headers["location"])
++
+     def test_dns_rebinding_host_is_refused(self) -> None:
+         status, _, payload = self.request("GET", "/", headers={"Host": "evil.example"})
+         self.assertEqual(status, 403)
+diff --git a/tests/test_serve_robustness.py b/tests/test_serve_robustness.py
+new file mode 100644
+index 0000000..703e78c
+--- /dev/null
++++ b/tests/test_serve_robustness.py
+@@ -0,0 +1,79 @@
++# SPDX-License-Identifier: Apache-2.0
++# Copyright 2026 Nick Newsom (@k7cfo) — https://github.com/k7cfo/remove-your-data
++from __future__ import annotations
++
++import argparse
++import contextlib
++import io
++import socket
++import threading
++import unittest
++
++import test_ryd as support
++
++ryd = support.ryd
++HUGE = "99999999999999999999"
++
++
++class RowIdTests(unittest.TestCase):
++    def test_in_range_ids_parse(self) -> None:
++        self.assertEqual(ryd.row_id("12"), 12)
++        self.assertEqual(ryd.row_id(None), 0)
++        self.assertEqual(ryd.row_id(" "), 0)
++
++    def test_out_of_range_ids_are_value_errors(self) -> None:
++        for raw in (HUGE, "-1", str(2**63)):
++            with self.subTest(raw=raw):
++                with self.assertRaises(ValueError):
++                    ryd.row_id(raw)
++
++
++class BindTests(support.WorkspaceCase):
++    def test_bad_port_is_a_message_not_a_traceback(self) -> None:
++        err = io.StringIO()
++        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
++            ryd.serve(self.db, "127.0.0.1", 99999)
++        self.assertEqual(cm.exception.code, 2)
++        self.assertIn("Cannot listen", err.getvalue())
++
++    @unittest.skipUnless(socket.has_ipv6, "no IPv6 on this host")
++    def test_ipv6_loopback_binds(self) -> None:
++        try:
++            probe = socket.socket(socket.AF_INET6)
++            probe.bind(("::1", 0))
++            probe.close()
++        except OSError:
++            self.skipTest("::1 is not available")
++        ryd.Handler.db_path = self.db
++        httpd = ryd.ThreadingHTTPServerV6(("::1", 0), ryd.Handler)
++        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
++        thread.start()
++        try:
++            port = httpd.server_address[1]
++            import http.client
++
++            conn = http.client.HTTPConnection("::1", port, timeout=3)
++            conn.request("GET", "/health", headers={"Host": f"[::1]:{port}"})
++            self.assertEqual(conn.getresponse().status, 200)
++            conn.close()
++        finally:
++            httpd.shutdown()
++            httpd.server_close()
++            thread.join(timeout=2)
++
++
++class SampleFlagTests(support.WorkspaceCase):
++    def test_real_data_from_the_cli_clears_the_demo_flag(self) -> None:
++        with self.connect() as con:
++            ryd.seed_demo(con)
++            con.commit()
++        args = argparse.Namespace(workspace=self.workspace, person_id=1, kind="alias", value="Real Name")
++        with contextlib.redirect_stdout(io.StringIO()):
++            self.assertEqual(ryd.cmd_add_ident(args), 0)
++        with self.connect(readonly=True) as con:
++            row = con.execute("SELECT value FROM config WHERE key = 'sample'").fetchone()
++        self.assertIsNone(row)
++
++
++if __name__ == "__main__":
++    unittest.main()

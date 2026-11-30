@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+# somacomarchy.removeyourdata probe: print ONE JSON status object for the plugin.
+#
+# Everything the QML surfaces know about the Remove Your Data engine comes from
+# this script. Contract (fixed; the panel codes against exactly this):
+#
+#   {"engine":  {"installed": bool, "pin": str|null,
+#                "patches_applied": int, "patches_total": int},
+#    "server":  {"up": bool, "port": 8765},
+#    "queue":   {"needs_you": int, "waiting": int, "overdue": int,
+#                "gone": int, "open_clocks": int,
+#                "next_due": str|null} | null,
+#    "workspace": str}
+#
+# "queue" is null when no workspace DB exists. COUNTS ONLY: this probe
+# never emits names, emails, phone numbers, listing URLs, or broker
+# names. The workspace DB is opened READ-ONLY (SQLite URI mode=ro);
+# the probe never writes to it.
+#
+# The four queue groups mirror upstream remove-your-data's READ-TIME
+# logic (ryd_reply.plan_case, via the read-only build_queue): buckets
+# are computed per case at read time, and "overdue" is decided by
+# comparing the law-pack-derived due date to today. The stored
+# clock.status value 'overdue' is dead state on master (no code path
+# writes it) and is never trusted for the case buckets. The clock
+# table is used only for open_clocks / next_due, with the same filter
+# as upstream's v_open_clocks view (status IN ('open','overdue')).
+#
+# Usage: ryd-probe
+# Exit code is always 0; failures are fields in the JSON, never silence.
+
+import json
+import os
+import socket
+import sqlite3
+import sys
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "omarchy" / "remove-your-data"
+ENGINE = STATE / "engine"
+WORKSPACE = STATE / "workspace"
+DB = WORKSPACE / "takedown.db"
+RECEIPT = STATE / "install-receipt.json"
+PORT = 8765
+PLUGIN_PATCHES = Path(__file__).resolve().parent.parent / "patches"
+
+BUCKETS = ("needs_you", "waiting", "overdue", "gone")
+UNVERIFIED_REMINDER_DAYS = 14  # ryd_reply.py:224
+
+
+def engine_info() -> dict:
+    receipt = {}
+    if RECEIPT.exists():
+        try:
+            receipt = json.loads(RECEIPT.read_text())
+        except Exception:
+            receipt = {}
+    installed = (ENGINE / "scripts" / "ryd.py").exists() or bool(receipt)
+
+    def pick(*keys):
+        for key in keys:
+            if receipt.get(key) is not None:
+                return receipt[key]
+        return None
+
+    pin = pick("pin", "commit", "commit_sha", "sha")
+    applied = pick("patches_applied", "applied_patches", "applied")
+    dropped = pick("patches_dropped", "dropped_patches", "dropped")
+    total = pick("patches_total", "total_patches", "total")
+
+    def as_count(value) -> int | None:
+        # Arm P1's receipt stores patch NAMES (a list); the contract
+        # wants counts. Accept either shape.
+        if value is None:
+            return None
+        if isinstance(value, (list, tuple)):
+            return len(value)
+        return int(value)
+
+    applied_n = as_count(applied)
+    total_n = as_count(total)
+    if total_n is None:
+        dropped_n = as_count(dropped)
+        if applied_n is not None and dropped_n is not None:
+            total_n = applied_n + dropped_n
+        elif PLUGIN_PATCHES.is_dir():
+            total_n = len(list(PLUGIN_PATCHES.glob("*.patch")))
+        else:
+            total_n = 0
+    return {
+        "installed": bool(installed),
+        "pin": str(pin) if pin is not None else None,
+        "patches_applied": applied_n if applied_n is not None else 0,
+        "patches_total": total_n,
+    }
+
+
+def server_up() -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", PORT), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def _clock_counts(con) -> tuple[int, str | None]:
+    """Open clocks + earliest due date, v_open_clocks filter semantics."""
+    row = con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='clock'"
+    ).fetchone()
+    if row is None:
+        return 0, None
+    count, min_due = con.execute(
+        "SELECT COUNT(*), MIN(due_at_utc) FROM clock WHERE status IN ('open', 'overdue')"
+    ).fetchone()
+    next_due = str(min_due)[:10] if min_due else None
+    return int(count or 0), next_due
+
+
+def _fallback_counts(con, today: date) -> dict:
+    """plan_case bucket port used only when the engine tree cannot be
+    imported (workspace present, engine missing/broken). Deadlines come
+    from the case row's stored due_on/due_verified (written by upstream
+    at record time from the same statutory_deadline); without a stored
+    verified date the deadline is unverified, exactly as upstream
+    treats a pack it cannot load. Bucket rules are plan_case's, in
+    plan_case's order; appeal availability only changes action text,
+    never the bucket, so it is not consulted here."""
+    counts = {k: 0 for k in BUCKETS}
+    if con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='broker_case'"
+    ).fetchone() is None:
+        return counts
+
+    def eligible(person_id: int) -> bool:
+        row = con.execute(
+            "SELECT active, consent_basis, intake_complete FROM person WHERE id = ?",
+            (person_id,),
+        ).fetchone()
+        return bool(
+            row and row[0] and row[1] != "unconfirmed" and row[2]
+        )
+
+    rows = []
+    linked = set()
+    for case in con.execute("SELECT * FROM broker_case ORDER BY id"):
+        case = dict(case)
+        if case.get("privacy_request_id"):
+            linked.add(int(case["privacy_request_id"]))
+        if not eligible(int(case["person_id"])):
+            continue
+        rows.append({
+            "status": case.get("status") or "waiting",
+            "reply_class": case.get("reply_class"),
+            "silence_rung": int(case.get("silence_rung") or 0),
+            "received_on": case.get("received_on"),
+            "due_on": case.get("due_on") if case.get("due_verified") else None,
+        })
+    if con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='privacy_request'"
+    ).fetchone() is not None:
+        for req in con.execute(
+            "SELECT * FROM privacy_request WHERE kind='request' AND closed_on IS NULL"
+        ):
+            req = dict(req)
+            if int(req["id"]) in linked or not req.get("received_on"):
+                continue
+            if not eligible(int(req["person_id"])):
+                continue
+            rows.append({
+                "status": "waiting", "reply_class": None, "silence_rung": 0,
+                "received_on": req.get("received_on"), "due_on": None,
+            })
+
+    for row in rows:
+        status, reply_class, rung = row["status"], row["reply_class"], row["silence_rung"]
+        due_on = row["due_on"]
+        passed = bool(due_on) and today > date.fromisoformat(due_on)
+        reminder = None
+        if row["received_on"]:
+            reminder = date.fromisoformat(row["received_on"]) + timedelta(
+                days=UNVERIFIED_REMINDER_DAYS
+            )
+        reminder_passed = bool(reminder) and today > reminder
+        if status == "gone":
+            bucket = "gone"
+        elif status == "reopened":
+            bucket = "needs_you"
+        elif status == "claimed_removed" or reply_class == "removed":
+            bucket = "needs_you"
+        elif reply_class in (
+            "unknown", "needs_id", "verify_link", "use_form",
+            "needs_more_info", "bounced", "no_record", "refused",
+        ):
+            bucket = "needs_you"
+        elif status == "needs_you" and reply_class in (None, "acknowledged"):
+            bucket = "needs_you"
+        elif reply_class in (None, "acknowledged") or status == "waiting":
+            if rung >= 3:
+                bucket = "waiting"
+            elif passed:
+                bucket = "overdue"
+            elif not due_on and reminder_passed and reply_class in (None, "acknowledged") and rung == 0:
+                bucket = "needs_you"
+            else:
+                bucket = "waiting"
+        else:
+            bucket = "needs_you"
+        counts[bucket] += 1
+    return counts
+
+
+def queue_counts() -> dict | None:
+    if not DB.exists():
+        return None
+    counts = {k: 0 for k in BUCKETS}
+    open_clocks, next_due = 0, None
+    con = None
+    try:
+        con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+        con.row_factory = sqlite3.Row
+        counts = None
+        scripts = ENGINE / "scripts"
+        if (scripts / "ryd_reply.py").exists():
+            try:
+                sys.path.insert(0, str(scripts))
+                import ryd_reply
+
+                counts = dict(ryd_reply.build_queue(con)["counts"])
+            except Exception:
+                counts = None
+        if counts is None:
+            counts = _fallback_counts(con, datetime.now(timezone.utc).date())
+        open_clocks, next_due = _clock_counts(con)
+    except Exception:
+        counts = {k: 0 for k in BUCKETS}
+        open_clocks, next_due = 0, None
+    finally:
+        if con is not None:
+            con.close()
+    return {
+        "needs_you": int(counts.get("needs_you", 0)),
+        "waiting": int(counts.get("waiting", 0)),
+        "overdue": int(counts.get("overdue", 0)),
+        "gone": int(counts.get("gone", 0)),
+        "open_clocks": open_clocks,
+        "next_due": next_due,
+    }
+
+
+def main() -> int:
+    try:
+        engine = engine_info()
+    except Exception:
+        engine = {"installed": False, "pin": None, "patches_applied": 0, "patches_total": 0}
+    out = {
+        "engine": engine,
+        "server": {"up": server_up(), "port": PORT},
+        "queue": queue_counts(),
+        "workspace": str(WORKSPACE),
+    }
+    print(json.dumps(out))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

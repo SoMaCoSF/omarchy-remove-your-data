@@ -1,0 +1,311 @@
+diff --git a/scripts/ryd.py b/scripts/ryd.py
+index 7d12389..22b6e2d 100755
+--- a/scripts/ryd.py
++++ b/scripts/ryd.py
+@@ -13,6 +13,7 @@ import os
+ import sqlite3
+ import stat
+ import sys
++from contextlib import closing
+ from datetime import date, datetime, timedelta, timezone
+ from html import escape
+ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+@@ -127,12 +128,32 @@ def parse_utc(value: str | None) -> datetime | None:
+     return dt.astimezone(timezone.utc)
+ 
+ 
++class ClosingConnection(sqlite3.Connection):
++    """``with connect(...) as con`` commits or rolls back, then closes.
++
++    Plain sqlite3 connections only end the transaction on ``with`` exit and stay
++    open until garbage collection, which leaks file handles in ``serve``.
++    """
++
++    def __exit__(self, *exc: Any) -> bool:
++        try:
++            return bool(super().__exit__(*exc))
++        finally:
++            self.close()
++
++
+ def connect(db: Path, readonly: bool) -> sqlite3.Connection:
++    # sqlite3.connect creates an empty file for a missing path; refuse instead so
++    # a mistyped --workspace never leaves a stray 0-byte takedown.db behind.
++    if not db.exists():
++        raise FileNotFoundError(
++            f"No workspace database at {db}. Run: ryd.py init --workspace {db.parent}"
++        )
+     if readonly:
+         uri = db.resolve().as_uri() + "?mode=ro"
+-        con = sqlite3.connect(uri, uri=True)
++        con = sqlite3.connect(uri, uri=True, factory=ClosingConnection)
+     else:
+-        con = sqlite3.connect(db)
++        con = sqlite3.connect(db, factory=ClosingConnection)
+     con.row_factory = sqlite3.Row
+     con.execute("PRAGMA foreign_keys = ON")
+     return con
+@@ -164,6 +185,32 @@ def schema_create_table(sql: str, name: str) -> str:
+     raise RuntimeError(f"unclosed CREATE TABLE {name}")
+ 
+ 
++def rebuild_table(con: sqlite3.Connection, sql: str, name: str) -> None:
++    """Recreate ``name`` from schema.sql, keeping rows and child foreign keys.
++
++    ``ALTER TABLE x RENAME`` rewrites foreign keys in child tables to follow
++    the renamed table, so renaming the old table out of the way leaves the
++    children pointing at a table that is then dropped. Build the new table
++    under a temporary name and rename it into place instead.
++    """
++    cols = ", ".join(sorted(table_cols(con, name)))
++    con.commit()
++    con.execute("PRAGMA foreign_keys = OFF")
++    con.execute("PRAGMA legacy_alter_table = ON")
++    try:
++        tmp = f"{name}_new"
++        con.execute(f"DROP TABLE IF EXISTS {tmp}")
++        stmt = schema_create_table(sql, name)
++        con.execute(stmt.replace(f"CREATE TABLE {name}", f"CREATE TABLE {tmp}", 1))
++        con.execute(f"INSERT INTO {tmp} ({cols}) SELECT {cols} FROM {name}")
++        con.execute(f"DROP TABLE {name}")
++        con.execute(f"ALTER TABLE {tmp} RENAME TO {name}")
++        con.commit()
++    finally:
++        con.execute("PRAGMA legacy_alter_table = OFF")
++        con.execute("PRAGMA foreign_keys = ON")
++
++
+ def rebuild_clock_kinds(con: sqlite3.Connection, sql: str) -> None:
+     row = con.execute(
+         "SELECT sql FROM sqlite_master WHERE type='table' AND name='clock'"
+@@ -171,10 +218,19 @@ def rebuild_clock_kinds(con: sqlite3.Connection, sql: str) -> None:
+     current = (row[0] if row else "") or ""
+     if "relist_90d" in current:
+         return
+-    con.execute("ALTER TABLE clock RENAME TO clock_rebuild")
+-    con.execute(schema_create_table(sql, "clock"))
+-    con.execute("INSERT INTO clock SELECT * FROM clock_rebuild")
+-    con.execute("DROP TABLE clock_rebuild")
++    rebuild_table(con, sql, "clock")
++
++
++def repair_clock_children(con: sqlite3.Connection, sql: str) -> None:
++    """Fix tables an earlier migration left pointing at the dropped clock_rebuild."""
++    broken = [
++        r[0]
++        for r in con.execute(
++            "SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE '%clock_rebuild%'"
++        )
++    ]
++    for name in broken:
++        rebuild_table(con, sql, name)
+ 
+ 
+ def load_dead_urls() -> list[tuple[str, str]]:
+@@ -214,6 +270,7 @@ def migrate(con: sqlite3.Connection) -> None:
+         ensure_column(con, "identifier", "scan", "INTEGER NOT NULL DEFAULT 1")
+     if "clock" in tables:
+         rebuild_clock_kinds(con, sql)
++        repair_clock_children(con, sql)
+     ensure_column(
+         con, "broker", "operator_region",
+         "TEXT NOT NULL DEFAULT 'UNKNOWN' "
+@@ -320,12 +377,16 @@ def init_workspace(workspace: Path) -> Path:
+     resolved = workspace.resolve()
+     if resolved == REPO or REPO in resolved.parents:
+         raise ValueError("Workspace must be outside this git clone.")
++    created = not workspace.exists()
+     workspace.mkdir(parents=True, exist_ok=True)
+-    os.chmod(workspace, stat.S_IRWXU)
++    if created:
++        # Only tighten a directory this call made; never chmod a folder the user
++        # pointed us at that already holds other files.
++        os.chmod(workspace, stat.S_IRWXU)
+     (workspace / "evidence").mkdir(exist_ok=True)
+     (workspace / "exports").mkdir(exist_ok=True)
+     db = workspace / "takedown.db"
+-    with sqlite3.connect(db) as con:
++    with closing(sqlite3.connect(db)) as con:
+         con.row_factory = sqlite3.Row
+         migrate(con)
+     os.chmod(db, stat.S_IRUSR | stat.S_IWUSR)
+@@ -3378,7 +3439,11 @@ def build_parser() -> argparse.ArgumentParser:
+ 
+ def main(argv: list[str] | None = None) -> int:
+     args = build_parser().parse_args(argv)
+-    return int(args.func(args))
++    try:
++        return int(args.func(args))
++    except FileNotFoundError as exc:
++        print(f"error: {exc}", file=sys.stderr)
++        return 1
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/tests/test_landscape.py b/tests/test_landscape.py
+index 2d88706..b135149 100644
+--- a/tests/test_landscape.py
++++ b/tests/test_landscape.py
+@@ -262,6 +262,7 @@ class LandscapeTests(support.WorkspaceCase):
+ 
+     def test_legacy_migration_records_baseline_now_and_is_idempotent(self) -> None:
+         legacy = self.workspace / "legacy.db"
++        legacy.touch()  # connect() refuses a missing database; this one is hand-built
+         with ryd.connect(legacy, readonly=False) as con:
+             con.executescript("""
+                 CREATE TABLE person (
+diff --git a/tests/test_lifecycle.py b/tests/test_lifecycle.py
+new file mode 100644
+index 0000000..aa7025c
+--- /dev/null
++++ b/tests/test_lifecycle.py
+@@ -0,0 +1,149 @@
++# SPDX-License-Identifier: Apache-2.0
++# Copyright 2026 Nick Newsom (@k7cfo) — https://github.com/k7cfo/remove-your-data
++from __future__ import annotations
++
++import contextlib
++import io
++import os
++import sqlite3
++import stat
++import tempfile
++import unittest
++from pathlib import Path
++
++import test_ryd as support
++
++ryd = support.ryd
++
++OLD_CLOCK = """
++CREATE TABLE person (id INTEGER PRIMARY KEY, legal_name TEXT NOT NULL,
++  residency_country TEXT NOT NULL, residency_region TEXT,
++  timezone TEXT NOT NULL DEFAULT 'UTC', cadence_hours INTEGER NOT NULL DEFAULT 168,
++  anonymity_mode TEXT NOT NULL DEFAULT 'dedicated', household_scope INTEGER NOT NULL DEFAULT 0,
++  intake_complete INTEGER NOT NULL DEFAULT 0, created_at_utc TEXT NOT NULL, notes TEXT);
++CREATE TABLE clock (id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, listing_id INTEGER,
++  broker_id INTEGER, kind TEXT NOT NULL CHECK (kind IN
++  ('verify_email','site_window','legal_response','drop_45d','drop_90d','rescan')),
++  legal_basis TEXT, started_at_utc TEXT NOT NULL, due_at_utc TEXT NOT NULL,
++  status TEXT NOT NULL DEFAULT 'open', notes TEXT);
++INSERT INTO person (legal_name, residency_country, created_at_utc)
++  VALUES ('Synthetic person', 'US', '2026-01-01T00:00:00Z');
++INSERT INTO clock (person_id, kind, started_at_utc, due_at_utc)
++  VALUES (1, 'rescan', '2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z');
++"""
++
++
++def link_clock(con: sqlite3.Connection) -> None:
++    """Insert a privacy_request row and link clock 1 to it."""
++    con.execute("INSERT INTO broker (name) VALUES ('Synthetic broker')")
++    con.execute(
++        """
++        INSERT INTO privacy_request (person_id, broker_id, region, pack_id, pack_version,
++          universal, selection_reason, rights, sender, template_id, rendered_text,
++          rendered_sha256, assumptions, created_at_utc)
++        VALUES (1, 1, 'GA', 'p', '1', 0, 'r', '[]', 's', 't', 'x', 'h', 'a', '2026')
++        """
++    )
++    con.execute("INSERT INTO privacy_request_clock VALUES (1, 1, 'main')")
++
++
++class MigrationTests(unittest.TestCase):
++    def setUp(self) -> None:
++        self.tmp = tempfile.TemporaryDirectory(prefix="ryd-test-")
++        self.addCleanup(self.tmp.cleanup)
++        self.db = Path(self.tmp.name) / "old.db"
++
++    def old_db(self) -> sqlite3.Connection:
++        con = sqlite3.connect(self.db)
++        con.row_factory = sqlite3.Row
++        con.executescript(OLD_CLOCK)
++        return con
++
++    def test_clock_rebuild_keeps_child_foreign_keys(self) -> None:
++        con = self.old_db()
++        try:
++            ryd.migrate(con)
++            sql = con.execute(
++                "SELECT sql FROM sqlite_master WHERE name = 'privacy_request_clock'"
++            ).fetchone()[0]
++            self.assertNotIn("clock_rebuild", sql)
++            con.execute("PRAGMA foreign_keys = ON")
++            link_clock(con)  # raised "no such table: main.clock_rebuild" before the fix
++            self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
++            self.assertEqual(con.execute("SELECT kind FROM clock").fetchone()[0], "rescan")
++        finally:
++            con.close()
++
++    def test_migrate_repairs_a_workspace_the_old_rebuild_broke(self) -> None:
++        con = self.old_db()
++        try:
++            ryd.migrate(con)
++            con.commit()
++            con.execute("PRAGMA foreign_keys = OFF")
++            con.execute("PRAGMA writable_schema = ON")
++            con.execute(
++                "UPDATE sqlite_master SET sql = REPLACE(sql, 'REFERENCES clock(id)', "
++                "'REFERENCES \"clock_rebuild\"(id)') WHERE name = 'privacy_request_clock'"
++            )
++            con.execute("PRAGMA writable_schema = OFF")
++            con.commit()
++        finally:
++            con.close()
++        con = sqlite3.connect(self.db)
++        con.row_factory = sqlite3.Row
++        try:
++            ryd.migrate(con)
++            con.execute("PRAGMA foreign_keys = ON")
++            link_clock(con)
++        finally:
++            con.close()
++
++
++class LifecycleTests(unittest.TestCase):
++    def setUp(self) -> None:
++        self.tmp = tempfile.TemporaryDirectory(prefix="ryd-test-")
++        self.addCleanup(self.tmp.cleanup)
++        self.root = Path(self.tmp.name)
++
++    def test_connect_refuses_a_missing_database_and_creates_nothing(self) -> None:
++        ws = self.root / "nothing-here"
++        ws.mkdir()
++        for readonly in (True, False):
++            with self.subTest(readonly=readonly):
++                with self.assertRaises(FileNotFoundError):
++                    ryd.connect(ws / "takedown.db", readonly=readonly)
++        self.assertEqual(list(ws.iterdir()), [])
++
++    def test_missing_workspace_is_a_message_not_a_traceback(self) -> None:
++        ws = self.root / "nothing-here"
++        ws.mkdir()
++        err = io.StringIO()
++        with contextlib.redirect_stderr(err):
++            rc = ryd.main(["settings", "--workspace", str(ws)])
++        self.assertEqual(rc, 1)
++        self.assertIn("ryd.py init", err.getvalue())
++        self.assertEqual(list(ws.iterdir()), [])
++
++    def test_with_block_closes_the_connection(self) -> None:
++        db = ryd.init_workspace(self.root / "ws")
++        with ryd.connect(db, readonly=True) as con:
++            con.execute("SELECT 1")
++        with self.assertRaises(sqlite3.ProgrammingError):
++            con.execute("SELECT 1")
++
++    def test_init_does_not_chmod_an_existing_directory_with_other_files(self) -> None:
++        shared = self.root / "shared"
++        shared.mkdir()
++        (shared / "keep.txt").write_text("not ours")
++        os.chmod(shared, 0o755)
++        ryd.init_workspace(shared)
++        self.assertEqual(stat.S_IMODE(shared.stat().st_mode), 0o755)
++
++    def test_init_locks_down_a_directory_it_creates(self) -> None:
++        ws = self.root / "fresh"
++        ryd.init_workspace(ws)
++        self.assertEqual(stat.S_IMODE(ws.stat().st_mode), 0o700)
++
++
++if __name__ == "__main__":
++    unittest.main()

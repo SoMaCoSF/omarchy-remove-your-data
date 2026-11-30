@@ -1,0 +1,272 @@
+diff --git a/scripts/ryd.py b/scripts/ryd.py
+index 7d12389..da7e65d 100755
+--- a/scripts/ryd.py
++++ b/scripts/ryd.py
+@@ -44,6 +44,14 @@ REGION_ANCHORS = (
+ )
+ RELATIONSHIPS = ("self", "spouse", "partner", "child", "parent", "other")
+ CONSENT = ("self", "parent_of_minor", "authorized_agent", "unconfirmed")
++# Allow-list used by every consent gate: anything else (typos, case, blanks,
++# NULL) counts as not consented. Keep in sync with ryd_reply.CONSENT_OK.
++CONSENT_OK = ("self", "parent_of_minor", "authorized_agent")
++
++
++def consent_ok(basis: object) -> bool:
++    """True only for an exact, known consented basis; fails closed otherwise."""
++    return basis in CONSENT_OK
+ IDENT_KINDS = (
+     "name",
+     "alias",
+@@ -210,6 +218,17 @@ def migrate(con: sqlite3.Connection) -> None:
+         )
+         ensure_column(con, "person", "active", "INTEGER NOT NULL DEFAULT 1")
+         ensure_column(con, "person", "drop_filed", "INTEGER NOT NULL DEFAULT 0")
++        # Stray values must not read as consented: normalise once (idempotent).
++        con.execute(
++            "UPDATE person SET consent_basis = 'unconfirmed' "
++            f"WHERE consent_basis IS NULL OR consent_basis NOT IN ({','.join('?' * len(CONSENT))})",
++            CONSENT,
++        )
++        con.execute(
++            "UPDATE person SET relationship = 'other' "
++            f"WHERE relationship IS NULL OR relationship NOT IN ({','.join('?' * len(RELATIONSHIPS))})",
++            RELATIONSHIPS,
++        )
+     if "identifier" in tables:
+         ensure_column(con, "identifier", "scan", "INTEGER NOT NULL DEFAULT 1")
+     if "clock" in tables:
+@@ -904,7 +923,7 @@ def cmd_serp_check(args: argparse.Namespace) -> int:
+         for person in list_people(con):
+             if args.person_id and person["id"] != args.person_id:
+                 continue
+-            if not person.get("active", 1) or person.get("consent_basis") == "unconfirmed" \
++            if not person.get("active", 1) or not consent_ok(person.get("consent_basis")) \
+                     or not person.get("intake_complete", 0):
+                 continue
+             for row in serpapi_check(list_idents(con, person["id"]), engines, api_key=api_key, budget=budget):
+@@ -1271,7 +1290,7 @@ def people_nav(people: list[dict[str, Any]], selected_id: int | None, current: s
+     for person in people:
+         on = " on" if selected_id == person["id"] else ""
+         skip = ""
+-        if person.get("consent_basis") == "unconfirmed" or not person.get("active", 1):
++        if not consent_ok(person.get("consent_basis")) or not person.get("active", 1):
+             skip = " skip"
+         base = {"roster": "/roster", "landscape": "/landscape"}.get(current, "/")
+         href = f"{base}?p={person['id']}"
+@@ -1821,7 +1840,7 @@ def render_roster(report: dict[str, Any], flash: str = "") -> str:
+     )
+     flash_html = f'<p class="callout"><strong>{escape(flash)}</strong></p>' if flash else ""
+     consent_note = ""
+-    if person and person.get("consent_basis") == "unconfirmed":
++    if person and not consent_ok(person.get("consent_basis")):
+         consent_note = (
+             '<p class="callout"><strong>Not scanned.</strong>'
+             "<span>Set consent: they authorized you, or you are the parent of a minor. "
+@@ -2038,7 +2057,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
+         for person in targets:
+             if not person.get("active", 1):
+                 continue
+-            if person.get("consent_basis") == "unconfirmed":
++            if not consent_ok(person.get("consent_basis")):
+                 print(f"# skip {person['legal_name']} (unconfirmed consent)", file=sys.stderr)
+                 continue
+             if not person.get("intake_complete", 0):
+@@ -2481,7 +2500,7 @@ def law_person(con: sqlite3.Connection, person_id: int, *, filing: bool) -> dict
+     if filing:
+         if not person.get("active", 1):
+             raise ValueError("person is inactive")
+-        if person.get("consent_basis") == "unconfirmed":
++        if not consent_ok(person.get("consent_basis")):
+             raise ValueError("consent is unconfirmed; confirm it on the roster first")
+         if not person.get("intake_complete", 0):
+             raise ValueError("intake is incomplete; finish intake first")
+@@ -2495,8 +2514,8 @@ def record_attestation(con: sqlite3.Connection, person_id: int, region: str,
+     if region not in laws.US_REGIONS:
+         raise ValueError(f"{region or '(none)'} is not a US state or DC")
+     person = law_person(con, person_id, filing=False)
+-    basis = person.get("consent_basis") or "self"
+-    if not person.get("active", 1) or basis == "unconfirmed":
++    basis = person.get("consent_basis")
++    if not person.get("active", 1) or not consent_ok(basis):
+         raise ValueError("attestation needs an active person with confirmed consent")
+     on = laws.parse_date(attested_on or local_today().isoformat()).isoformat()
+     who = {"self": "The person", "parent_of_minor": "The parent or guardian",
+@@ -2545,9 +2564,9 @@ def person_inbox(con: sqlite3.Connection, person_id: int) -> str | None:
+ 
+ def default_filing_mode(person: dict[str, Any]) -> str | None:
+     """Mode used when no record-filer note exists. Family files as the person (household inbox)."""
+-    roster = person.get("consent_basis") or "self"
++    roster = person.get("consent_basis")
+     rel = person.get("relationship") or "self"
+-    if roster == "unconfirmed":
++    if not consent_ok(roster):
+         return None
+     if roster == "self" or rel == "self":
+         return "self"
+diff --git a/scripts/ryd_reply.py b/scripts/ryd_reply.py
+index 04f6128..8999ed9 100644
+--- a/scripts/ryd_reply.py
++++ b/scripts/ryd_reply.py
+@@ -30,6 +30,9 @@ from urllib.parse import urlparse
+ ROOT = Path(__file__).resolve().parent.parent
+ TEMPLATES = ROOT / "templates"
+ NOT_LEGAL = "This is not legal advice."
++# Consented bases; mirrors ryd.CONSENT_OK (a test keeps them in sync). Anything
++# else, including blanks and stray casing, fails closed.
++CONSENT_OK = ("self", "parent_of_minor", "authorized_agent")
+ 
+ REPLY_CLASSES = (
+     "bounced",
+@@ -733,7 +736,7 @@ def _person(con: Any, person_id: int) -> dict[str, Any]:
+     person = dict(row)
+     if not person.get("active", 1):
+         raise ValueError("person is inactive")
+-    if person.get("consent_basis") == "unconfirmed":
++    if person.get("consent_basis") not in CONSENT_OK:
+         raise ValueError("consent is unconfirmed")
+     if not person.get("intake_complete", 0):
+         raise ValueError("intake is incomplete")
+@@ -830,7 +833,7 @@ def _context_from_case(con: Any, case: dict[str, Any]) -> dict[str, Any]:
+ def _context_from_request(con: Any, req: dict[str, Any]) -> dict[str, Any]:
+     person = dict(con.execute("SELECT * FROM person WHERE id = ?", (req["person_id"],)).fetchone())
+     broker = _broker(con, int(req["broker_id"]))
+-    if not person.get("active", 1) or person.get("consent_basis") == "unconfirmed" or not person.get("intake_complete", 0):
++    if not person.get("active", 1) or person.get("consent_basis") not in CONSENT_OK or not person.get("intake_complete", 0):
+         raise ValueError("skip")
+     return {
+         "case_id": None,
+diff --git a/tests/test_consent_gate.py b/tests/test_consent_gate.py
+new file mode 100644
+index 0000000..124985b
+--- /dev/null
++++ b/tests/test_consent_gate.py
+@@ -0,0 +1,129 @@
++# SPDX-License-Identifier: Apache-2.0
++# Copyright 2026 Nick Newsom (@k7cfo) — https://github.com/k7cfo/remove-your-data
++"""Consent gates fail closed: only the known consented values pass. Synthetic data only."""
++from __future__ import annotations
++
++import contextlib
++import io
++import os
++import unittest
++from unittest import mock
++
++import test_ryd as support
++
++ryd = support.ryd
++ryd_reply = ryd._reply_module()
++STRAYS = ("Unconfirmed", "unconfirmed ", "", "SELF", "self ", "consented", "none")
++
++
++class ConsentGateTests(support.WorkspaceCase):
++    def setUp(self) -> None:
++        super().setUp()
++        with self.connect() as con:
++            self.pid = support.add_primary(con, name="Sam Example")
++            ryd.add_identifier(con, self.pid, "email", "sam.example@example.invalid")
++            con.commit()
++
++    def set_basis(self, value: str) -> None:
++        with self.connect() as con:
++            con.execute("UPDATE person SET consent_basis = ? WHERE id = ?", (value, self.pid))
++            con.commit()
++
++    def run_cli(self, *argv: str) -> tuple[int, str, str]:
++        out, err = io.StringIO(), io.StringIO()
++        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
++            rc = ryd.main(list(argv))
++        return rc, out.getvalue(), err.getvalue()
++
++    def test_helper_is_an_exact_allow_list(self) -> None:
++        for ok in ("self", "parent_of_minor", "authorized_agent"):
++            self.assertTrue(ryd.consent_ok(ok))
++        for bad in (*STRAYS, "unconfirmed", None):
++            self.assertFalse(ryd.consent_ok(bad), repr(bad))
++
++    def test_reply_list_matches_ryd(self) -> None:
++        self.assertEqual(
++            tuple(ryd_reply.CONSENT_OK),
++            tuple(c for c in ryd.CONSENT if c != "unconfirmed"),
++        )
++        self.assertEqual(tuple(ryd.CONSENT_OK), tuple(ryd_reply.CONSENT_OK))
++
++    def test_pack_runs_for_consented_and_skips_strays(self) -> None:
++        rc, out, err = self.run_cli("pack", "--workspace", str(self.workspace))
++        self.assertEqual(rc, 0)
++        self.assertNotIn("# skip", err)
++        self.assertTrue(out.strip())
++        for value in STRAYS:
++            with self.subTest(value=value):
++                self.set_basis(value)
++                rc, out, err = self.run_cli("pack", "--workspace", str(self.workspace))
++                self.assertIn("# skip Sam Example (unconfirmed consent)", err)
++                self.assertNotIn("sam.example", out)
++
++    def test_serp_check_skips_strays(self) -> None:
++        env = {"SERPAPI_API_KEY": "synthetic-key"}
++        for value, expect_call in (("self", True), *((v, False) for v in STRAYS)):
++            with self.subTest(value=value):
++                self.set_basis(value)
++                with mock.patch.dict(os.environ, env), \
++                        mock.patch.object(ryd, "serpapi_account_left", return_value=None), \
++                        mock.patch.object(ryd, "serpapi_check", return_value=[]) as check:
++                    self.run_cli("serp-check", "--workspace", str(self.workspace), "--serpapi")
++                self.assertEqual(check.called, expect_call)
++
++    def test_law_person_filing_refuses_strays(self) -> None:
++        with self.connect() as con:
++            self.assertEqual(ryd.law_person(con, self.pid, filing=True)["id"], self.pid)
++        for value in STRAYS:
++            with self.subTest(value=value):
++                self.set_basis(value)
++                with self.connect() as con, self.assertRaises(ValueError):
++                    ryd.law_person(con, self.pid, filing=True)
++
++    def test_attest_residency_refuses_strays(self) -> None:
++        for value in STRAYS:
++            with self.subTest(value=value):
++                self.set_basis(value)
++                with self.connect() as con, self.assertRaises(ValueError):
++                    ryd.record_attestation(con, self.pid, "CO")
++
++    def test_default_filing_mode_refuses_strays(self) -> None:
++        with self.connect() as con:
++            person = dict(con.execute("SELECT * FROM person WHERE id = ?", (self.pid,)).fetchone())
++        self.assertEqual(ryd.default_filing_mode(person), "self")
++        for value in STRAYS:
++            with self.subTest(value=value):
++                self.assertIsNone(ryd.default_filing_mode({**person, "consent_basis": value}))
++
++    def test_reply_gates_refuse_strays(self) -> None:
++        with self.connect() as con:
++            self.assertEqual(ryd_reply._person(con, self.pid)["id"], self.pid)
++        for value in STRAYS:
++            with self.subTest(value=value):
++                self.set_basis(value)
++                with self.connect() as con, self.assertRaises(ValueError):
++                    ryd_reply._person(con, self.pid)
++
++    def test_migrate_normalises_stray_values_idempotently(self) -> None:
++        with self.connect() as con:
++            con.execute(
++                "UPDATE person SET consent_basis = 'Unconfirmed', relationship = 'Spouse' WHERE id = ?",
++                (self.pid,),
++            )
++            good = support.add_primary(con, name="Kept Example")
++            con.commit()
++        with self.connect() as con:
++            ryd.migrate(con)
++            ryd.migrate(con)
++            row = con.execute(
++                "SELECT consent_basis, relationship FROM person WHERE id = ?", (self.pid,)
++            ).fetchone()
++            kept = con.execute(
++                "SELECT consent_basis, relationship FROM person WHERE id = ?", (good,)
++            ).fetchone()
++        self.assertEqual((row[0], row[1]), ("unconfirmed", "other"))
++        self.assertEqual((kept[0], kept[1]), ("self", "self"))
++
++
++if __name__ == "__main__":
++    unittest.main()

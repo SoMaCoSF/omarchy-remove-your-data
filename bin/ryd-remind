@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+# somacomarchy.removeyourdata reminder: the OS-native ping the upstream
+# remove-your-data design assumes a host provides.
+#
+# Upstream has no daemon and no notification code. Its rule, printed
+# by the tool itself (ryd_reply.format_queue) and stated in SKILL.md
+# section 7b, is: "Notify the user only for Needs you and Overdue."
+# This script is that host piece: it runs the probe, and ONLY when
+# needs_you > 0 or overdue > 0 does it notify (notify-send when
+# available), append one line to logs/remind.log, and print one
+# summary line. Otherwise it exits 0 in silence. Counts only: the
+# notification never carries names, brokers, or identifiers.
+#
+# Usage: ryd-remind [--dry-run]
+#   --dry-run prints what it would send and writes no log line.
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "omarchy" / "remove-your-data"
+LOG = STATE / "logs" / "remind.log"
+PROBE = Path(__file__).resolve().parent / "ryd-probe"
+
+
+def probe() -> dict:
+    out = subprocess.run(
+        [sys.executable, str(PROBE)], capture_output=True, text=True, timeout=60
+    )
+    return json.loads(out.stdout)
+
+
+def main() -> int:
+    dry_run = "--dry-run" in sys.argv[1:]
+    try:
+        queue = probe().get("queue")
+    except Exception:
+        return 0  # a broken probe is not a reason to ping the user
+    if not queue:
+        if dry_run:
+            print("ryd-remind: nothing to notify (no workspace yet)")
+        return 0
+    needs_you = int(queue.get("needs_you") or 0)
+    overdue = int(queue.get("overdue") or 0)
+    if needs_you == 0 and overdue == 0:
+        if dry_run:
+            print("ryd-remind: nothing to notify (needs_you=0, overdue=0)")
+        return 0
+
+    body = f"Needs you: {needs_you} · Overdue: {overdue}"
+    line = f"{datetime.now().astimezone().isoformat(timespec='seconds')} {body}"
+    if dry_run:
+        print(f"ryd-remind: would notify-send \"Remove Your Data\" \"{body}\"")
+        print(f"ryd-remind: would log: {line}")
+        return 0
+
+    if shutil.which("notify-send"):
+        subprocess.run(
+            ["notify-send", "Remove Your Data", body], capture_output=True, timeout=10
+        )
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    with LOG.open("a") as fh:
+        fh.write(line + "\n")
+    print(f"ryd-remind: {body}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

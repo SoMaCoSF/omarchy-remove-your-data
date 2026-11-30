@@ -1,0 +1,148 @@
+#!/bin/bash
+# somacomarchy.removeyourdata engine updater: move the engine checkout to
+# upstream master and retire the patches Nick has merged.
+#
+# Graduation rule (docs/PATCHES.md, SOM-DOC-10971): for each queued
+# patch, a reverse-apply check against the new upstream master tells
+# whether the PR's change is already there. If `git apply --check
+# --reverse` succeeds, the PR has graduated — it leaves the queue for
+# this build and is reported as merged upstream. Every patch that has
+# not graduated is re-applied to the new master under the same drop
+# discipline as ryd-install (apply, one --3way attempt, else
+# dropped and reported — never hand-edited). PRs #25 and #47 remain
+# fatal if they neither graduated nor apply: shipping without them is
+# shipping known data-corruption / fail-open consent.
+#
+# If upstream master has not moved since the installed base, this
+# says so and exits 0 without touching the engine.
+#
+# Usage: ryd-update
+
+set -u
+
+upstream_url="https://github.com/k7cfo/remove-your-data"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/remove-your-data"
+engine_dir="$state_dir/engine"
+log_dir="$state_dir/logs"
+log_file="$log_dir/install.log"
+receipt="$state_dir/install-receipt.json"
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+patches_dir="$script_dir/../patches"
+
+mkdir -p "$log_dir"
+
+say() {
+  echo "ryd-update: $1" | systemd-cat -t ryd-update 2>/dev/null || true
+  echo "ryd-update: $1"
+}
+
+log_line() {
+  echo "$(date -Is) $1" >> "$log_file"
+}
+
+fatal() {
+  say "FATAL: $1"
+  log_line "fatal (update): $1"
+  exit 1
+}
+
+if [[ ! -d $engine_dir/.git ]]; then
+  fatal "no engine checkout at $engine_dir — run ryd-install first"
+fi
+
+# The installed base is the parent commit of the first local patch
+# commit, or HEAD itself when no patches are committed on top. The
+# receipt records it directly; trust it when present.
+base=""
+if [[ -f $receipt ]]; then
+  base="$(python3 -c "import json;print(json.load(open('$receipt')).get('pin',''))" 2>/dev/null || true)"
+fi
+if [[ -z $base ]]; then
+  base="$(git -C "$engine_dir" rev-parse HEAD)"
+fi
+
+git -C "$engine_dir" fetch -q origin || fatal "git fetch failed in $engine_dir"
+new_master="$(git -C "$engine_dir" rev-parse origin/master)"
+log_line "update check: base=$base upstream master=$new_master"
+
+if [[ $new_master == "$base" ]]; then
+  say "upstream master has not moved ($new_master) — nothing to do"
+  log_line "update: upstream master unchanged"
+  exit 0
+fi
+
+say "upstream master moved: $base -> $new_master — rebuilding engine"
+git -C "$engine_dir" checkout -q -f "$new_master" || fatal "cannot check out new master $new_master"
+git -C "$engine_dir" reset -q --hard "$new_master"
+git -C "$engine_dir" clean -fdq
+
+graduated=()
+applied=()
+dropped=()
+shopt -s nullglob
+for patch in "$patches_dir"/*.patch; do
+  base_name="$(basename "$patch")"
+  if [[ $base_name =~ pr([0-9]+)\.patch ]]; then
+    pr="${BASH_REMATCH[1]}"
+  else
+    pr="?"
+  fi
+  # Graduated? The patch's change is already in the new master iff
+  # the patch reverse-applies cleanly against it.
+  if git -C "$engine_dir" apply --check --reverse "$patch" 2>/dev/null; then
+    graduated+=("#$pr")
+    say "graduated PR #$pr — merged upstream, retired from the queue"
+    log_line "patch graduated: #$pr ($base_name) merged upstream"
+    continue
+  fi
+  how=""
+  if git -C "$engine_dir" apply --check "$patch" 2>/dev/null; then
+    git -C "$engine_dir" apply "$patch" && how="apply"
+  fi
+  if [[ -z $how ]]; then
+    if git -C "$engine_dir" apply --3way "$patch" 2>/dev/null \
+       && ! grep -rlq '^<<<<<<<' "$engine_dir/scripts" "$engine_dir/tests" 2>/dev/null; then
+      how="3way"
+    fi
+  fi
+  if [[ -n $how ]]; then
+    git -C "$engine_dir" add -A
+    git -C "$engine_dir" -c user.email=ryd@omarchy.local \
+      -c user.name=ryd-update commit -qm "ryd-baseline: apply PR #$pr ($base_name)"
+    applied+=("#$pr")
+    say "still queued, re-applied PR #$pr ($base_name, $how)"
+    log_line "patch re-applied on new master: #$pr ($base_name, $how)"
+  else
+    git -C "$engine_dir" reset -q --hard HEAD 2>/dev/null
+    git -C "$engine_dir" clean -fdq
+    dropped+=("#$pr")
+    say "DROPPED PR #$pr ($base_name): neither merged upstream nor applies to the new master"
+    log_line "patch dropped on update: #$pr ($base_name)"
+    if [[ $pr == "25" || $pr == "47" ]]; then
+      fatal "PR #$pr is load-bearing (see docs/PATCHES.md) and neither graduated nor applies; refusing to ship an engine without it"
+    fi
+  fi
+done
+
+python3 - "$receipt" "$new_master" "$upstream_url" \
+  "$(IFS=,; echo "${applied[*]:-}")" "$(IFS=,; echo "${dropped[*]:-}")" \
+  "$(IFS=,; echo "${graduated[*]:-}")" <<'PYEOF'
+import json, sys, datetime
+receipt_path, pin, url, applied_s, dropped_s, graduated_s = sys.argv[1:7]
+def lst(s):
+    return [x for x in s.split(",") if x]
+data = {
+    "pin": pin,
+    "patches_applied": lst(applied_s),
+    "patches_dropped": lst(dropped_s),
+    "patches_graduated": lst(graduated_s),
+    "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    "upstream_url": url,
+}
+with open(receipt_path, "w") as f:
+    json.dump(data, f, indent=2)
+    f.write("\n")
+PYEOF
+log_line "update receipt written: base=$new_master graduated: ${graduated[*]:-none}; applied: ${applied[*]:-none}; dropped: ${dropped[*]:-none}"
+say "done — graduated: ${graduated[*]:-none}; still queued and applied: ${applied[*]:-none}${dropped:+; dropped: ${dropped[*]}}"
+exit 0

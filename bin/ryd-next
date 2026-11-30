@@ -1,0 +1,38 @@
+#!/bin/bash
+# somacomarchy.removeyourdata next pass: run the upstream engine's
+# `ryd.py next` in the workspace.
+#
+# What `next` does (upstream design, ANATOMY S2): processes due
+# clocks overdue-first, classifies new replies, and prepares any
+# escalation drafts as awaiting_approval. It SENDS NOTHING — the
+# engine has no send path; drafts wait for the person. This wrapper
+# only guards (engine installed, workspace DB present), runs the
+# pass, and logs one line per run. Output goes to the caller (the
+# panel shows it); the full text is also appended to logs/next.log.
+#
+# Usage: ryd-next
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/remove-your-data"
+engine_dir="$state_dir/engine"
+workspace="$state_dir/workspace"
+log_file="$state_dir/logs/next.log"
+stamp() { date -Iseconds; }
+
+if [[ ! -f $engine_dir/scripts/ryd.py ]]; then
+  echo "ryd-next: engine not installed — run ryd-install first" >&2
+  exit 1
+fi
+if [[ ! -f $workspace/takedown.db ]]; then
+  echo "ryd-next: no workspace yet — intake has not created $workspace/takedown.db" >&2
+  exit 1
+fi
+
+mkdir -p "$state_dir/logs"
+out="$(cd "$workspace" && python3 "$engine_dir/scripts/ryd.py" next --workspace "$workspace" 2>&1)"
+rc=$?
+{
+  echo "[$(stamp)] next rc=$rc"
+  echo "$out"
+} >> "$log_file"
+echo "$out"
+exit $rc

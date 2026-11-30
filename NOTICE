@@ -1,0 +1,16 @@
+Remove Your Data — the Omarchy plugin (somacomarchy.removeyourdata)
+Copyright 2026 SoMaCoSF
+
+This plugin is a desktop shell. The removal engine it installs and
+drives is remove-your-data, Copyright 2026 Nick Newsom (@k7cfo),
+licensed under the Apache License, Version 2.0:
+https://github.com/k7cfo/remove-your-data
+
+The plugin's engine baseline additionally applies a disclosed queue
+of unmerged hardening pull requests by Fred Nix (@nixfred) from the
+upstream repository; see docs/PATCHES.md for the per-PR record.
+Attribution for that work belongs to its author; the queue graduates
+entries out as they merge upstream.
+
+Nothing in this plugin's naming or presentation implies endorsement
+by Nick Newsom or Fred Nix.

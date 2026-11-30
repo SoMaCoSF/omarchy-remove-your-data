@@ -1,0 +1,225 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index f13300a..0d37e0b 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -25,7 +25,7 @@ Use whatever this host already has. Do not install software they did not ask for
+ | Browser / forms | Host browser MCP, Playwright, Puppeteer, Browser Use | Coach the official URL and fields; they click |
+ | Search | Host web_search first. Then keyless DDG/Brave/Bing/Startpage/Yandex/SearXNG/Google isolated. APIs only if already configured (Exa, Firecrawl, Brave, Tavily). Catalog: `references/search.md`. Google Results about you is last failsafe (§7a), not a broker opt-out. | They paste listing URLs they already see |
+ | Mail / OTP | AgentMail, else a mailbox they control. Consumer Gmail/Yahoo/Outlook fallback for brokers that reject agent domains | They click verify; never take their password |
+-| Log / roster / routine | `init` then `/roster` + `/settings`, or `add-person` / `add-ident` / `pack` / `settings` | `templates/paper-log.md` outside the clone |
++| Log / roster / routine | `init` then `/roster` + `/settings`, or `add-primary` / `intake-complete` / `add-person` / `add-ident` / `pack` / `settings` | `templates/paper-log.md` outside the clone |
+ 
+ ## Do not
+ 
+@@ -55,7 +55,7 @@ Chat is the interface. `recap` first (session start, after context loss); `repor
+ | `templates/paper-log.md` | No-Python workspace (roster, CSV log, clocks) |
+ | `docs/PRIVACY.md` | What leaves the machine |
+ | `scripts/schema.sql` | Legal log schema (`relist_90d`, roster `keep_host` / `keep_url`) |
+-| `scripts/ryd.py` | `init` / `serve` / `export` / `add-person` / `add-ident` / `pack` / `settings` / `recap` / `report` / `reply` / `next` / `recheck` / `mark-sent` / `law-validate` / `record-filer` / `attest-residency` / `law-plan` / `law-request` / `law-event` |
++| `scripts/ryd.py` | `init` / `serve` / `export` / `add-primary` / `intake-complete` / `add-person` / `add-ident` / `pack` / `settings` / `recap` / `report` / `reply` / `next` / `recheck` / `mark-sent` / `law-validate` / `record-filer` / `attest-residency` / `law-plan` / `law-request` / `law-event` |
+ | `scripts/ryd_laws.py` | Law pack loader, validator, pack selection, receipt-date clocks, request rendering |
+ | `scripts/ryd_report.py` | Privacy-safe card model and renderers for `recap` / `report` (md, text, json, PNG) |
+ | `scripts/registry_pull.py` | CA registry CSV hostname diff — not a spray list |
+diff --git a/SKILL.md b/SKILL.md
+index 043b2bc..83687f1 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -98,6 +98,7 @@ Aliases, addresses, phones, and family members live in the workspace, **not** in
+ python3 scripts/ryd.py init --workspace "$WORKSPACE"
+ python3 scripts/ryd.py serve --workspace "$WORKSPACE"
+ # http://127.0.0.1:8765/roster
++python3 scripts/ryd.py add-primary --workspace "$WORKSPACE" --name "Janie Public" --country US --region GA   # prints person id 1
+ python3 scripts/ryd.py add-ident --workspace "$WORKSPACE" --person-id 1 --kind alias --value "Janie Public"
+ python3 scripts/ryd.py add-person --workspace "$WORKSPACE" --name "Alex Public" --relationship child --consent parent_of_minor
+ python3 scripts/ryd.py pack --workspace "$WORKSPACE"
+@@ -123,7 +124,7 @@ Primary person, required, this order:
+ 
+ Then, still 1:1: aliases, prior addresses, extra phones, family. Optional: DOB / MAID / VIN only if DROP or a form needs them. They may say “skip” or “I’ll use /roster”.
+ 
+-After Q2 you know residency; still finish Q3–Q9 before searching or filing. Write `person` + `identifier` as soon as you have name + residency (so a crashed turn does not lose it). `intake_complete=1` only after Q9. Confirm they are not asking you to impersonate.
++After Q2 you know residency; still finish Q3–Q9 before searching or filing. Write `person` + `identifier` as soon as you have name + residency (so a crashed turn does not lose it). `intake_complete=1` only after Q9 (`ryd.py intake-complete --workspace "$WORKSPACE" --person-id 1`). Confirm they are not asking you to impersonate.
+ 
+ Family: add as **another `person` row**, not extra identifiers on the primary. Set `relationship` and `consent_basis`:
+ 
+diff --git a/scripts/ryd.py b/scripts/ryd.py
+index 7d12389..c58c8f5 100755
+--- a/scripts/ryd.py
++++ b/scripts/ryd.py
+@@ -1719,6 +1719,52 @@ def add_family_member(con: sqlite3.Connection, fields: dict[str, str]) -> int:
+     return pid
+ 
+ 
++def add_primary_person(
++    con: sqlite3.Connection, name: str, country: str = "US", region: str | None = None
++) -> int:
++    """Create the primary (self) roster person; there can be only one."""
++    name = " ".join((name or "").split())
++    if not name:
++        raise ValueError("Name required.")
++    existing = con.execute(
++        "SELECT id FROM person WHERE relationship = 'self' ORDER BY id LIMIT 1"
++    ).fetchone()
++    if existing:
++        raise ValueError(f"A primary person already exists (id {existing['id']}).")
++    country = (country or "US").strip().upper()
++    region = (region or "").strip().upper() or None
++    defaults = get_settings(con)
++    con.execute(
++        """
++        INSERT INTO person (
++          legal_name, residency_country, residency_region, timezone,
++          cadence_hours, anonymity_mode, household_scope, relationship,
++          consent_basis, active, drop_filed, intake_complete, created_at_utc
++        ) VALUES (?, ?, ?, ?, ?, ?, 0, 'self', 'self', 1, 0, 0, ?)
++        """,
++        (name, country, region, defaults["timezone"], int(defaults["cadence_hours"]),
++         defaults["anonymity_mode"], utc_iso()),
++    )
++    pid = int(con.execute("SELECT last_insert_rowid()").fetchone()[0])
++    add_identifier(con, pid, "name", name)
++    return pid
++
++
++def complete_intake(con: sqlite3.Connection, person_id: int) -> None:
++    """Mark the primary's intake finished (SKILL.md: only after the nine questions)."""
++    row = con.execute(
++        "SELECT relationship FROM person WHERE id = ?", (person_id,)
++    ).fetchone()
++    if not row:
++        raise ValueError(f"No such person {person_id}.")
++    if row["relationship"] != "self":
++        raise ValueError(
++            "Only the primary person is completed by hand; a family member completes "
++            "when they have a confirmed consent and their own email."
++        )
++    con.execute("UPDATE person SET intake_complete = 1 WHERE id = ?", (person_id,))
++
++
+ def apply_roster_post(con: sqlite3.Connection, fields: dict[str, str]) -> str:
+     action = fields.get("action", "")
+     if action == "add_ident":
+@@ -2390,6 +2436,32 @@ def cmd_add_person(args: argparse.Namespace) -> int:
+     return 0
+ 
+ 
++def cmd_add_primary(args: argparse.Namespace) -> int:
++    db = args.workspace / "takedown.db"
++    try:
++        with connect(db, readonly=False) as con:
++            pid = add_primary_person(con, args.name, args.country, args.region)
++            con.commit()
++    except (ValueError, sqlite3.Error) as exc:
++        print(exc, file=sys.stderr)
++        return 1
++    print(pid)
++    return 0
++
++
++def cmd_intake_complete(args: argparse.Namespace) -> int:
++    db = args.workspace / "takedown.db"
++    try:
++        with connect(db, readonly=False) as con:
++            complete_intake(con, args.person_id)
++            con.commit()
++    except (ValueError, sqlite3.Error) as exc:
++        print(exc, file=sys.stderr)
++        return 1
++    print("ok")
++    return 0
++
++
+ def cmd_add_ident(args: argparse.Namespace) -> int:
+     db = args.workspace / "takedown.db"
+     try:
+@@ -3226,6 +3298,18 @@ def build_parser() -> argparse.ArgumentParser:
+     ap.add_argument("--consent", default="unconfirmed", choices=[c for c in CONSENT if c != "self"])
+     ap.set_defaults(func=cmd_add_person)
+ 
++    apr = sub.add_parser("add-primary", help="create the primary person (SKILL.md section 1, intake)")
++    apr.add_argument("--workspace", type=Path, required=True)
++    apr.add_argument("--name", required=True)
++    apr.add_argument("--country", default="US", help="two-letter country code (default US)")
++    apr.add_argument("--region", help="state or province code, e.g. CA")
++    apr.set_defaults(func=cmd_add_primary)
++
++    ic = sub.add_parser("intake-complete", help="mark the primary's intake finished (after question 9)")
++    ic.add_argument("--workspace", type=Path, required=True)
++    ic.add_argument("--person-id", type=int, required=True)
++    ic.set_defaults(func=cmd_intake_complete)
++
+     ai = sub.add_parser("add-ident", help="add alias/address/phone/email to a person")
+     ai.add_argument("--workspace", type=Path, required=True)
+     ai.add_argument("--person-id", type=int, required=True)
+diff --git a/tests/test_primary_intake.py b/tests/test_primary_intake.py
+new file mode 100644
+index 0000000..30e7d7d
+--- /dev/null
++++ b/tests/test_primary_intake.py
+@@ -0,0 +1,67 @@
++# SPDX-License-Identifier: Apache-2.0
++# Copyright 2026 Nick Newsom (@k7cfo) — https://github.com/k7cfo/remove-your-data
++from __future__ import annotations
++
++import contextlib
++import io
++import unittest
++
++import test_ryd as support
++
++ryd = support.ryd
++
++
++class PrimaryIntakeTests(support.WorkspaceCase):
++    def cli(self, *argv: str) -> tuple[int, str, str]:
++        out, err = io.StringIO(), io.StringIO()
++        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
++            rc = ryd.main([argv[0], "--workspace", str(self.workspace), *argv[1:]])
++        return rc, out.getvalue(), err.getvalue()
++
++    def test_first_session_flow_reaches_a_search_pack(self) -> None:
++        rc, out, _ = self.cli("add-primary", "--name", "Janie  Public", "--region", "ga")
++        self.assertEqual((rc, out.strip()), (0, "1"))
++        rc, _, err = self.cli("pack")
++        self.assertEqual(rc, 1)
++        self.assertIn("intake is incomplete", err)
++        self.assertEqual(self.cli("intake-complete", "--person-id", "1")[0], 0)
++        rc, out, _ = self.cli("pack")
++        self.assertEqual(rc, 0)
++        self.assertIn('"Janie Public"', out)
++        with self.connect(readonly=True) as con:
++            row = con.execute("SELECT relationship, consent_basis, residency_region FROM person").fetchone()
++        self.assertEqual(tuple(row), ("self", "self", "GA"))
++
++    def test_only_one_primary(self) -> None:
++        self.assertEqual(self.cli("add-primary", "--name", "A")[0], 0)
++        rc, _, err = self.cli("add-primary", "--name", "B")
++        self.assertEqual(rc, 1)
++        self.assertIn("already exists", err)
++
++    def test_name_is_required(self) -> None:
++        rc, _, err = self.cli("add-primary", "--name", "   ")
++        self.assertEqual(rc, 1)
++        self.assertIn("Name required", err)
++
++    def test_intake_complete_is_for_the_primary_only(self) -> None:
++        self.cli("add-primary", "--name", "A")
++        self.cli("add-person", "--name", "Kid", "--relationship", "child", "--consent", "parent_of_minor")
++        rc, _, err = self.cli("intake-complete", "--person-id", "2")
++        self.assertEqual(rc, 1)
++        self.assertIn("primary", err)
++        rc, _, err = self.cli("intake-complete", "--person-id", "99")
++        self.assertEqual(rc, 1)
++        self.assertIn("No such person 99", err)
++
++    def test_new_primary_takes_the_workspace_defaults(self) -> None:
++        with self.connect() as con:
++            ryd.apply_settings(con, {"cadence": "1d", "anonymity_mode": "max", "timezone": "UTC"})
++            con.commit()
++        self.cli("add-primary", "--name", "A")
++        with self.connect(readonly=True) as con:
++            row = con.execute("SELECT cadence_hours, anonymity_mode FROM person").fetchone()
++        self.assertEqual(tuple(row), (24, "max"))
++
++
++if __name__ == "__main__":
++    unittest.main()
