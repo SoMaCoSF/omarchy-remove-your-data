@@ -1,0 +1,30 @@
+{
+  "registry": "ryd-broker",
+  "records": 34,
+  "head_hash": "526d3e64ab3bf61474caa433734069688918b99da1fcf44f58d8bbe21f77f6e6",
+  "chain": {
+    "CHAIN": [
+      34,
+      0
+    ],
+    "HASH": [
+      34,
+      0
+    ]
+  },
+  "chain_failures": [],
+  "lane": {
+    "id": "ryd-broker",
+    "type": "0x520",
+    "type_name": "RYD broker (registry entity)",
+    "ns": {
+      "fold": "canonical",
+      "kind": "fnv1a12",
+      "label": "ryd:broker"
+    },
+    "tail": "sha256-low42",
+    "status": "PROVISIONAL"
+  },
+  "source_pin": "e5d69b239b13b1802d8812d37926b46a3cea90de",
+  "provisional": true
+}
