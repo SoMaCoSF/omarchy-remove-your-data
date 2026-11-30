@@ -1,4 +1,5 @@
 #!/bin/bash
+# Ghost Catalog: SOM-DOC-10974 | somacomarchy.removeyourdata | SoMaCoSF
 # somacomarchy.removeyourdata next pass: run the upstream engine's
 # `ryd.py next` in the workspace.
 #

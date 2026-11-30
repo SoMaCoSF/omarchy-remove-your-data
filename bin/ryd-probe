@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Ghost Catalog: SOM-DOC-10974 | somacomarchy.removeyourdata | SoMaCoSF
 # somacomarchy.removeyourdata probe: print ONE JSON status object for the plugin.
 #
 # Everything the QML surfaces know about the Remove Your Data engine comes from

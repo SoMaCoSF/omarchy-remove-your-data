@@ -1,4 +1,5 @@
 #!/bin/bash
+# Ghost Catalog: SOM-DOC-10974 | somacomarchy.removeyourdata | SoMaCoSF
 # somacomarchy.removeyourdata serve guard: start/stop the upstream
 # remove-your-data dashboard (python3 scripts/ryd.py serve).
 #

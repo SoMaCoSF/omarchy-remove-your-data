@@ -1,3 +1,4 @@
+// Ghost Catalog: SOM-DOC-10974 | somacomarchy.removeyourdata | SoMaCoSF
 import QtQuick
 import Quickshell
 import qs.Commons
