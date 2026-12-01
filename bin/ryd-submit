@@ -6,14 +6,29 @@
 # writer can accept it into the hash-chained log after checking the
 # evidence. Uses the public publishable key from registry/mirror.json;
 # row level security makes that key insert-only here.
+#
+# First-class (docs/IMBUEMENT.md): the submission mints its own
+# PROVISIONAL identity (lane ryd-submission) at commit; the identity
+# rides in the payload as submission_uuid, and a commit record lands
+# in the local identity chain in the same act. The payload is built
+# through lib/ryd_identity.build_submission_payload, which refuses
+# local-zone classes, keys, and identities: broker intel only, by
+# construction, not by care.
 import argparse
 import json
 import os
 import sys
 import urllib.request
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MIRROR = os.path.join(HERE, "..", "registry", "mirror.json")
+sys.path.insert(0, str(Path(HERE).resolve().parent / "lib"))
+try:
+    import ryd_identity as R
+except Exception as e:  # the substrate tree is a hard dependency here
+    print(f"submission refused: identity adapter unavailable ({e})")
+    sys.exit(1)
 
 
 def main():
@@ -49,8 +64,14 @@ def main():
     if args.note:
         evidence["note"] = args.note
 
-    body = {"kind": args.kind, "slug": args.slug, "payload": payload,
-            "evidence": evidence or None}
+    try:
+        body = R.build_submission_payload(args.kind, args.slug, payload,
+                                          evidence)
+    except R.PrivacyRefusal as e:
+        print(f"submission refused: {e}")
+        return 1
+    submission_uuid = R.mint_submission(args.kind, args.slug, payload)
+    body["payload"]["submission_uuid"] = submission_uuid
     url = mirror["project_url"] + "/rest/v1/" + mirror["submissions_table"]
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST")
     req.add_header("apikey", mirror["publishable_key"])
@@ -65,7 +86,9 @@ def main():
     except urllib.error.HTTPError as e:
         print(f"submission failed: HTTP {e.code} {e.read().decode('utf-8', 'replace')[:300]}")
         return 1
+    R.record_submission(submission_uuid, args.kind, args.slug, payload)
     print(f"submitted: kind {args.kind} slug {args.slug} status pending")
+    print(f"submission identity: {submission_uuid} (PROVISIONAL, lane ryd-submission)")
     print("a submission is a proposal. It enters the registry only when the writer accepts it.")
     return 0
 

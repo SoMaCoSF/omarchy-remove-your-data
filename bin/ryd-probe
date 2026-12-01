@@ -11,6 +11,11 @@
 #    "queue":   {"needs_you": int, "waiting": int, "overdue": int,
 #                "gone": int, "open_clocks": int,
 #                "next_due": str|null} | null,
+#    "identity": {"brokers_minted": int,
+#                 "local": {"case": int, "request": int, "clock": int,
+#                           "evidence": int, "submission": int,
+#                           "outcome": int},
+#                 "chain_head": str|null, "chain_valid": bool|null},
 #    "workspace": str}
 #
 # "queue" is null when no workspace DB exists. COUNTS ONLY: this probe
@@ -30,6 +35,7 @@
 # Usage: ryd-probe
 # Exit code is always 0; failures are fields in the JSON, never silence.
 
+import hashlib
 import json
 import os
 import socket
@@ -45,6 +51,8 @@ DB = WORKSPACE / "takedown.db"
 RECEIPT = STATE / "install-receipt.json"
 PORT = 8765
 PLUGIN_PATCHES = Path(__file__).resolve().parent.parent / "patches"
+PLUGIN_REGISTRY = Path(__file__).resolve().parent.parent / "registry" / "records.jsonl"
+IDENTITY_RECORDS = STATE / "identity" / "records.jsonl"
 
 BUCKETS = ("needs_you", "waiting", "overdue", "gone")
 UNVERIFIED_REMINDER_DAYS = 14  # ryd_reply.py:224
@@ -250,6 +258,58 @@ def queue_counts() -> dict | None:
     }
 
 
+def _canon(obj) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False)
+
+
+def identity_counts() -> dict:
+    """Identity counts for the contract (docs/IMBUEMENT.md). Mirrors
+    lib/ryd_identity.counts, kept stdlib-local so the probe answers
+    even where the substrate tree is absent. COUNTS ONLY, by the same
+    rule as the queue: local classes are numbers, never ids. The one
+    hash emitted is the local chain head, a chain fact, not an
+    identifier of any person or case."""
+    out = {
+        "brokers_minted": 0,
+        "local": {"case": 0, "request": 0, "clock": 0, "evidence": 0,
+                  "submission": 0, "outcome": 0},
+        "chain_head": None,
+        "chain_valid": None,
+    }
+    try:
+        if PLUGIN_REGISTRY.exists():
+            with open(PLUGIN_REGISTRY, encoding="utf-8") as f:
+                out["brokers_minted"] = sum(1 for ln in f if ln.strip())
+        if IDENTITY_RECORDS.exists():
+            lines = []
+            with open(IDENTITY_RECORDS, encoding="utf-8") as f:
+                lines = [ln.rstrip("\n") for ln in f if ln.strip()]
+            valid = True
+            prev = "GENESIS"
+            for raw in lines:
+                try:
+                    rec = json.loads(raw)
+                except json.JSONDecodeError:
+                    valid = False
+                    break
+                body = {k: v for k, v in rec.items() if k != "hash"}
+                digest = hashlib.sha256(_canon(body).encode("utf-8")).hexdigest()
+                if rec.get("prev") != prev or rec.get("hash") != digest:
+                    valid = False
+                    break
+                prev = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+                if rec.get("kind") == "outcome":
+                    out["local"]["outcome"] += 1
+                elif rec.get("class") in out["local"]:
+                    out["local"][rec["class"]] += 1
+                out["chain_head"] = rec.get("hash")
+            out["chain_valid"] = valid
+    except Exception:
+        out["chain_valid"] = None
+    return out
+
+
 def main() -> int:
     try:
         engine = engine_info()
@@ -259,6 +319,7 @@ def main() -> int:
         "engine": engine,
         "server": {"up": server_up(), "port": PORT},
         "queue": queue_counts(),
+        "identity": identity_counts(),
         "workspace": str(WORKSPACE),
     }
     print(json.dumps(out))

@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+# Ghost Catalog: SOM-DOC-10974 | somacomarchy.removeyourdata | SoMaCoSF
+# somacomarchy.removeyourdata imbue: give the local workspace first-class
+# identities on the substrate (docs/IMBUEMENT.md). Upstream's tables stay
+# upstream's; this bin keys them from the plugin side into an append-only,
+# hash-chained identity store beside the workspace:
+#
+#   STATE/identity/records.jsonl   the chain (truth)
+#   STATE/identity/index.json      derived cache, rebuilt from the chain
+#
+# Subcommands:
+#   ryd-imbue [index]              key every case, request, clock, and
+#                                  evidence row. Idempotent: a keyed row
+#                                  keeps its identity, forever.
+#   ryd-imbue outcome --request UUID --kind reply --reply-class removed
+#   ryd-imbue outcome --request UUID --kind recheck --recheck-outcome missing
+#                                  close a request with a chained outcome
+#                                  record (broker reply, or recheck).
+#   ryd-imbue verify               verify the chain; print counts + head.
+#   ryd-imbue counts               the probe's identity counts, as JSON.
+#
+# Local zone only: nothing here is mirrored, submitted, or published.
+# A case identity identifies a case file, not a person.
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import ryd_identity as R  # noqa: E402
+
+
+def cmd_index(args) -> int:
+    db = R.workspace_db()
+    if not db.exists():
+        print("no workspace database at %s; nothing to key" % db)
+        return 1
+    summary = R.build_index()
+    minted = sum(summary["minted"].values())
+    already = sum(summary["already"].values())
+    print("indexed: %d newly keyed, %d already keyed (identities kept)"
+          % (minted, already))
+    for cls in R.LOCAL_CLASSES:
+        m = summary["minted"].get(cls, 0)
+        a = summary["already"].get(cls, 0)
+        if m or a:
+            print("  %-8s %d new, %d existing" % (cls, m, a))
+    print("brokers linked to public registry identities: %d "
+          "(unlinked: %d)" % (summary["brokers_linked"],
+                              summary["brokers_unlinked"]))
+    _, failures, head = R.verify_store()
+    if failures:
+        print("chain INVALID after index: %s" % "; ".join(failures))
+        return 1
+    print("chain verified; head %s" % (head[:16] + "…" if head else None))
+    return 0
+
+
+def cmd_outcome(args) -> int:
+    outcome = {"outcome": args.kind}
+    if args.kind == "reply":
+        if not args.reply_class:
+            print("--kind reply needs --reply-class")
+            return 2
+        outcome["reply_class"] = args.reply_class
+    else:
+        if not args.recheck_outcome:
+            print("--kind recheck needs --recheck-outcome")
+            return 2
+        outcome["recheck_outcome"] = args.recheck_outcome
+    try:
+        rec = R.append_outcome(args.request, outcome)
+    except ValueError as e:
+        print("outcome refused: %s" % e)
+        return 1
+    _, failures, _ = R.verify_store()
+    if failures:
+        print("chain INVALID after outcome: %s" % "; ".join(failures))
+        return 1
+    print("outcome recorded for %s: %s (chain seq hash %s)"
+          % (args.request, args.kind, rec["hash"][:16] + "…"))
+    return 0
+
+
+def cmd_verify(args) -> int:
+    counts, failures, head = R.verify_store()
+    c = R.counts()
+    print("local identity chain: %s" % ("VALID" if not failures else "INVALID"))
+    print("  counts %s" % counts)
+    print("  head %s" % head)
+    print("  brokers minted (public registry): %d" % c["brokers_minted"])
+    print("  local records by class: %s" % c["local"])
+    if failures:
+        for f in failures:
+            print("  FAILURE %s" % f)
+        return 1
+    return 0
+
+
+def cmd_counts(args) -> int:
+    print(json.dumps(R.counts()))
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description="Key the local workspace with substrate identities.")
+    sub = ap.add_subparsers(dest="cmd")
+    sub.add_parser("index", help="key upstream rows (default)")
+    po = sub.add_parser("outcome", help="close a request with an outcome")
+    po.add_argument("--request", required=True)
+    po.add_argument("--kind", choices=("reply", "recheck"), required=True)
+    po.add_argument("--reply-class")
+    po.add_argument("--recheck-outcome")
+    sub.add_parser("verify", help="verify the local chain")
+    sub.add_parser("counts", help="identity counts as JSON")
+    args = ap.parse_args()
+    if args.cmd in (None, "index"):
+        return cmd_index(args)
+    if args.cmd == "outcome":
+        return cmd_outcome(args)
+    if args.cmd == "verify":
+        return cmd_verify(args)
+    if args.cmd == "counts":
+        return cmd_counts(args)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
