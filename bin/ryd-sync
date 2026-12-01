@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+# Ghost Catalog: SOM-DOC-10975 | somacomarchy.removeyourdata | SoMaCoSF
+# somacomarchy.removeyourdata sync: the registry client half of the sync
+# protocol in registry/README.md. Supabase is transport, not trust: this
+# client fetches the mirror's head (record count + head hash), and only
+# when the head has moved does it fetch the records after its own
+# position, verify the hash chain from its local head to the new head,
+# and append locally. A mirror that lies about records fails
+# verification and nothing is appended; a mirror that is down changes
+# nothing, because enforcement runs on the local copy.
+#
+# Chain format (byte-for-byte the substrate discipline that
+# registry/mint_registry.py minted with): each line of records.jsonl is
+# canonical JSON (sorted keys, compact separators, raw UTF-8); a
+# record's `prev` is the sha256 of the previous raw line (or "GENESIS");
+# its `hash` is the sha256 of the canonical record without the hash
+# field; the registry head is the last record's `hash`.
+#
+# Output contract: counts and hashes only. Record content is never
+# printed beyond seq + hash, and the registry holds brokers only.
+#
+# --cadence records a preference in registry/sync-config.json, a local
+# config file only. It installs NO scheduler and touches NO
+# systemd/cron; acting on the cadence is the plugin's business.
+#
+# Test seam: --mirror-file PATH (or RYD_SYNC_MIRROR_FILE) reads mirror
+# responses from a local fixture file instead of HTTP:
+#   {"head": {"records": N, "head_hash": "..."},
+#    "records": [{"seq": n, "record": {...}}, ...]}
+# Everything downstream of the fetch (compare, verify, append) is the
+# production code path.
+import argparse
+import hashlib
+import json
+import os
+import sys
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_REGISTRY = os.path.normpath(os.path.join(HERE, "..", "registry"))
+CADENCES = ("manual", "daily", "weekly")
+
+
+def canon(obj):
+    """Canonical JSON: sorted keys, compact separators, raw UTF-8."""
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False)
+
+
+def sha256_hex(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def read_lines(path):
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return [ln.rstrip("\n") for ln in f if ln.strip()]
+
+
+def verify_lines(lines):
+    """Full chain verification. Returns (head_hash, failures); the head
+    is the last record's hash field, or "GENESIS" for an empty log."""
+    failures = []
+    prev = "GENESIS"
+    head = "GENESIS"
+    for i, raw in enumerate(lines):
+        try:
+            rec = json.loads(raw)
+        except json.JSONDecodeError as e:
+            failures.append("line %d unparseable: %s" % (i + 1, e))
+            prev = sha256_hex(raw)
+            continue
+        if rec.get("prev") != prev:
+            failures.append("line %d prev mismatch" % (i + 1))
+        prev = sha256_hex(raw)
+        body = {k: v for k, v in rec.items() if k != "hash"}
+        if rec.get("hash") != sha256_hex(canon(body)):
+            failures.append("line %d hash mismatch" % (i + 1))
+        head = rec.get("hash", head)
+    return head, failures
+
+
+class Mirror:
+    """The mirror transport: PostgREST over HTTPS with the public
+    publishable key, or a local fixture file for tests."""
+
+    def __init__(self, mirror_cfg, fixture_path=None):
+        self.cfg = mirror_cfg
+        self.fixture = None
+        if fixture_path:
+            with open(fixture_path, encoding="utf-8") as f:
+                self.fixture = json.load(f)
+
+    def _get(self, path):
+        url = self.cfg["project_url"] + "/rest/v1/" + path
+        req = urllib.request.Request(url)
+        req.add_header("apikey", self.cfg["publishable_key"])
+        req.add_header("Authorization", "Bearer " + self.cfg["publishable_key"])
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.loads(resp.read())
+
+    def head(self):
+        """Returns {"records": int, "head_hash": str}."""
+        if self.fixture is not None:
+            h = self.fixture["head"]
+            return {"records": int(h["records"]), "head_hash": h["head_hash"]}
+        rows = self._get(self.cfg["head_view"] + "?select=*")
+        row = rows[0]
+        return {"records": int(row["records"]), "head_hash": row["head_hash"]}
+
+    def records_after(self, seq):
+        """Rows with seq > the given position, in seq order. Each row
+        carries at least seq and the full record object."""
+        if self.fixture is not None:
+            rows = [r for r in self.fixture.get("records", [])
+                    if int(r["seq"]) > seq]
+            return sorted(rows, key=lambda r: int(r["seq"]))
+        path = (self.cfg["records_table"] +
+                "?select=seq,prev_hash,hash,record&order=seq.asc&seq=gt.%d" % seq)
+        return self._get(path)
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description="Sync the local broker registry from the mirror: "
+                    "check the head, slurp and verify the diff.")
+    ap.add_argument("--cadence", choices=CADENCES, default=None,
+                    help="record the check cadence in registry/sync-config.json "
+                         "(local config only; installs no scheduler)")
+    ap.add_argument("--registry-dir", default=DEFAULT_REGISTRY,
+                    help="registry directory (default: the plugin's registry/)")
+    ap.add_argument("--mirror-file", default=os.environ.get("RYD_SYNC_MIRROR_FILE"),
+                    help="read mirror responses from a local fixture file "
+                         "instead of the live mirror (test seam)")
+    args = ap.parse_args()
+
+    registry = args.registry_dir
+    records_path = os.path.join(registry, "records.jsonl")
+    config_path = os.path.join(registry, "sync-config.json")
+
+    cadence = "manual"
+    if os.path.exists(config_path):
+        try:
+            with open(config_path, encoding="utf-8") as f:
+                cadence = json.load(f).get("cadence", cadence)
+        except (OSError, json.JSONDecodeError):
+            pass
+    if args.cadence:
+        cadence = args.cadence
+        with open(config_path, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"cadence": cadence}, indent=2) + "\n")
+        print("cadence recorded: %s (local config only, no scheduler installed)"
+              % cadence)
+
+    with open(os.path.join(registry, "mirror.json"), encoding="utf-8") as f:
+        mirror_cfg = json.load(f)
+    mirror = Mirror(mirror_cfg, args.mirror_file)
+
+    lines = read_lines(records_path)
+    local_count = len(lines)
+    local_head, failures = verify_lines(lines)
+    if failures:
+        print("local registry chain INVALID; refusing to sync. failures: %s"
+              % "; ".join(failures))
+        return 1
+    print("local:  %d records, head %s" % (local_count, local_head))
+
+    try:
+        remote = mirror.head()
+    except Exception as e:  # mirror down changes nothing
+        print("mirror head fetch failed (%s); local registry unchanged" % e)
+        return 1
+    print("mirror: %d records, head %s" % (remote["records"], remote["head_hash"]))
+
+    if remote["records"] == local_count:
+        if remote["head_hash"] == local_head:
+            print("in sync: 0 appended, cadence %s" % cadence)
+            return 0
+        print("DIVERGED: same record count, different head hash; "
+              "refusing, nothing appended")
+        return 1
+    if remote["records"] < local_count:
+        print("local ahead of mirror by %d records; nothing changed"
+              % (local_count - remote["records"]))
+        return 0
+
+    # Head moved: fetch only the diff and verify it in memory BEFORE
+    # anything is appended. Continuity: each new record's prev must be
+    # the sha256 of the running last raw line, and each record hash
+    # must recompute from its canonical body.
+    try:
+        rows = mirror.records_after(local_count)
+    except Exception as e:
+        print("mirror diff fetch failed (%s); local registry unchanged" % e)
+        return 1
+    if len(rows) != remote["records"] - local_count:
+        print("mirror diff incomplete: expected %d records, got %d; "
+              "refusing, nothing appended"
+              % (remote["records"] - local_count, len(rows)))
+        return 1
+
+    new_lines = []
+    running_raw = lines[-1] if lines else None
+    running_head = local_head
+    expected_seq = local_count
+    for row in rows:
+        expected_seq += 1
+        if int(row["seq"]) != expected_seq:
+            print("chain continuity FAILED at seq %d: expected seq %d; "
+                  "refusing, nothing appended" % (row["seq"], expected_seq))
+            return 1
+        rec = row["record"]
+        expected_prev = "GENESIS" if running_raw is None else sha256_hex(running_raw)
+        if rec.get("prev") != expected_prev:
+            print("chain continuity FAILED at seq %d: prev does not link "
+                  "to the running head; refusing, nothing appended" % expected_seq)
+            return 1
+        body = {k: v for k, v in rec.items() if k != "hash"}
+        if rec.get("hash") != sha256_hex(canon(body)):
+            print("chain continuity FAILED at seq %d: record hash does not "
+                  "recompute; refusing, nothing appended" % expected_seq)
+            return 1
+        if "hash" in row and row["hash"] != rec["hash"]:
+            print("chain continuity FAILED at seq %d: mirror row hash "
+                  "disagrees with the record; refusing, nothing appended"
+                  % expected_seq)
+            return 1
+        if "prev_hash" in row and row["prev_hash"] != rec["prev"]:
+            print("chain continuity FAILED at seq %d: mirror row prev_hash "
+                  "disagrees with the record; refusing, nothing appended"
+                  % expected_seq)
+            return 1
+        line = canon(rec)
+        new_lines.append(line)
+        running_raw = line
+        running_head = rec["hash"]
+
+    if running_head != remote["head_hash"]:
+        print("chain continuity FAILED: verified diff ends at head %s, "
+              "mirror head is %s; refusing, nothing appended"
+              % (running_head, remote["head_hash"]))
+        return 1
+
+    with open(records_path, "a", encoding="utf-8") as f:
+        for line in new_lines:
+            f.write(line + "\n")
+
+    # Re-read and re-verify the whole local chain end to end.
+    lines = read_lines(records_path)
+    head, failures = verify_lines(lines)
+    if failures or len(lines) != remote["records"] or head != remote["head_hash"]:
+        print("post-append verification FAILED: %s" % "; ".join(failures))
+        return 1
+    print("appended %d records:" % len(new_lines))
+    for i, line in enumerate(new_lines):
+        print("  seq %d hash %s" % (local_count + i + 1, json.loads(line)["hash"]))
+    print("synced: %d records, head %s, chain verified end to end"
+          % (len(lines), head))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
