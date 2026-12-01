@@ -93,6 +93,17 @@ commands, inside the workspace.
   person's ask. Report pin before and after, and the patch count
   after (a patch that graduated upstream shows up here as a count
   going down, which is good news and should be narrated as such).
+- **ryd-imbue**: keys the workspace with substrate identities
+  (docs/IMBUEMENT.md). Default run indexes every case, request,
+  clock, and evidence row into the local identity chain beside the
+  workspace; it is idempotent, so run it after any engine pass that
+  created rows. `ryd-imbue outcome --request UUID --kind reply
+  --reply-class X` records a broker reply against a request, and
+  `--kind recheck --recheck-outcome missing` records the recheck
+  that proves a removal. `ryd-imbue verify` checks the chain.
+  Identities in the local zone never leave this machine: do not
+  paste a case, request, clock, or evidence identity into a chat,
+  a submission, or anywhere off the box. Report counts, not ids.
 
 ## Privacy rules (no exceptions, no judgement calls)
 

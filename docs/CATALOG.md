@@ -27,6 +27,8 @@ flowchart TD
 | SOM-DOC-10973 | docs/DESIGN.md, Tessera section | The Tessera tie-in: ryd-ask, counts and drive modes |
 | SOM-DOC-10971 | docs/PATCHES.md | The disclosed patch queue against the pinned upstream engine |
 | SOM-DOC-10972 | SKILL.md | The agent skill: how an agent drives this plugin |
+| SOM-DOC-10997 | docs/IMBUEMENT.md | First-class imbuement: the two-zone identity model, the ryd lane and type table, the commit and outcome pattern |
+| SOM-DOC-10997 | lib/ryd_identity.py, bin/ryd-imbue, tests/test_identity.py | The identity layer: the shared adapter, the index bin, and its test suite (cataloged here, entries by filename) |
 | SOM-DOC-10974 | docs/CATALOG.md | This catalog |
 | SOM-DOC-10974 | Panel.qml, BarWidget.qml, Probe.qml, Service.qml | The panel surface (cataloged here, entries by filename) |
 | SOM-DOC-10974 | bin/ryd-probe, bin/ryd-serve, bin/ryd-next, bin/ryd-remind, bin/ryd-ask, bin/ryd-install, bin/ryd-update, bin/ryd-dashboard-open | The bins (cataloged here, entries by filename) |
