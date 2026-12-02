@@ -1,0 +1,333 @@
+diff --git a/scripts/ryd.py b/scripts/ryd.py
+index 49f25f5..f509d8d 100755
+--- a/scripts/ryd.py
++++ b/scripts/ryd.py
+@@ -2247,13 +2247,37 @@ def read_post(handler: BaseHTTPRequestHandler) -> dict[str, str]:
+     return {k: (v[0] if v else "") for k, v in parse_qs(raw, keep_blank_values=True).items()}
+ 
+ 
+-def trusted_post_origin(handler: BaseHTTPRequestHandler) -> bool:
+-    """Reject browser POSTs initiated by a different web origin.
++LOOPBACK_HOSTNAMES = ("127.0.0.1", "localhost", "::1")
+ 
+-    The dashboard deliberately has no login because it is loopback-only. A hostile
+-    website can still submit a cross-origin HTML form to localhost, so browser POSTs
+-    must name the same origin as the request Host. Non-browser clients that omit both
+-    Origin and Referer remain supported for local automation.
++
++def _authority_parts(value: str, default_port: int) -> tuple[str, int] | None:
++    """(hostname, effective port) for an http(s) URL or a Host header value.
++
++    The effective port applies the scheme default when the value carries
++    no explicit port, so `http://127.0.0.1` and a Host of `127.0.0.1:80`
++    describe the same authority. Returns None for an unusable value
++    (no hostname, or a port urlparse rejects).
++    """
++    parsed = urlparse(value if "://" in value else "//" + value)
++    try:
++        hostname = (parsed.hostname or "").lower()
++        port = parsed.port
++    except ValueError:
++        return None
++    if not hostname:
++        return None
++    return hostname, default_port if port is None else port
++
++
++def post_origin_verdict(handler: BaseHTTPRequestHandler) -> tuple[bool, str]:
++    """Decide whether a browser POST names this dashboard's own origin.
++
++    Returns (allowed, reason); reason is a short token when refused.
++    The comparison is by parsed components, never raw strings: the
++    loopback spellings 127.0.0.1, localhost and ::1 are interchangeable,
++    and a default port written on one side only still matches. A
++    non-loopback origin host, or any port mismatch, is refused — that
++    is the CSRF boundary, and it is unchanged.
+     """
+     origin = (handler.headers.get("Origin") or "").strip()
+     if not origin:
+@@ -2263,12 +2287,88 @@ def trusted_post_origin(handler: BaseHTTPRequestHandler) -> bool:
+             if parsed_referer.scheme and parsed_referer.netloc:
+                 origin = f"{parsed_referer.scheme}://{parsed_referer.netloc}"
+     if not origin:
+-        return True
+-    parsed = urlparse(origin)
+-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+-        return False
+-    request_host = (handler.headers.get("Host") or "").strip().lower()
+-    return bool(request_host and parsed.netloc.lower() == request_host)
++        return True, ""
++    if origin == "null":
++        # An opaque origin. Sandboxed iframes and file:// pages serialize
++        # Origin as "null" — but so does a sandboxed hostile iframe, and
++        # the two are indistinguishable on the wire. The dashboard also
++        # refuses framing outright (X-Frame-Options: DENY, CSP
++        # frame-ancestors 'none'), so no supported embed posts this way.
++        # Refuse, and let the refusal body carry the remedy.
++        return False, "opaque-origin"
++    try:
++        parsed = urlparse(origin)
++        scheme_ok = parsed.scheme in ("http", "https") and bool(parsed.hostname)
++    except ValueError:
++        return False, "unusable-origin"
++    if not scheme_ok:
++        return False, "unusable-origin"
++    default_port = 443 if parsed.scheme == "https" else 80
++    origin_parts = _authority_parts(origin, default_port)
++    host_raw = (handler.headers.get("Host") or "").strip()
++    host_parts = _authority_parts(host_raw, default_port) if host_raw else None
++    if origin_parts is None or host_parts is None:
++        return False, "unusable-origin"
++    origin_host, origin_port = origin_parts
++    request_host, request_port = host_parts
++    if origin_port != request_port:
++        return False, "port-mismatch"
++    if origin_host == request_host:
++        return True, ""
++    if origin_host in LOOPBACK_HOSTNAMES and request_host in LOOPBACK_HOSTNAMES:
++        return True, ""
++    return False, "host-mismatch"
++
++
++def trusted_post_origin(handler: BaseHTTPRequestHandler) -> bool:
++    """Reject browser POSTs initiated by a different web origin.
++
++    The dashboard deliberately has no login because it is loopback-only. A hostile
++    website can still submit a cross-origin HTML form to localhost, so browser POSTs
++    must name the same origin as the request Host. Non-browser clients that omit both
++    Origin and Referer remain supported for local automation.
++    """
++    return post_origin_verdict(handler)[0]
++
++
++def _log_gate_refusal(handler: BaseHTTPRequestHandler, gate: str, reason: str) -> None:
++    """One stderr line per refused request: the gate, the reason, and the
++    header values the decision turned on. The Referer is reduced to its
++    origin so no path or query from the user's own pages reaches the log.
++    """
++    origin = (handler.headers.get("Origin") or "").strip() or "-"
++    referer = (handler.headers.get("Referer") or "").strip()
++    referer_origin = "-"
++    if referer:
++        parsed_referer = urlparse(referer)
++        if parsed_referer.scheme and parsed_referer.netloc:
++            referer_origin = f"{parsed_referer.scheme}://{parsed_referer.netloc}"
++    host = (handler.headers.get("Host") or "").strip() or "-"
++    path = urlparse(getattr(handler, "path", "") or "").path or "-"
++    sys.stderr.write(
++        f"ryd-dashboard: {handler.command} refused gate={gate} reason={reason} "
++        f"origin={origin} referer={referer_origin} host={host} path={path}\n"
++    )
++    sys.stderr.flush()
++
++
++def _origin_refusal_body(handler: BaseHTTPRequestHandler, reason: str) -> bytes:
++    host = (handler.headers.get("Host") or "").strip() or "127.0.0.1:8765"
++    if reason == "opaque-origin":
++        detail = (
++            "This request arrived with an opaque Origin ('null'), which is how "
++            "browsers label submissions from sandboxed or embedded contexts. "
++            "A hostile website's sandboxed form presents the same value, so "
++            "the dashboard cannot let it through. Remedy: open the dashboard "
++            f"directly in the browser at http://{host}/ and submit the form there."
++        )
++    else:
++        detail = (
++            f"Refused reason: {reason}. Forms are accepted only from the "
++            f"dashboard's own pages; open http://{host}/ directly in the "
++            "browser and submit there."
++        )
++    return f"cross-origin POST refused\n{detail}\n".encode("utf-8")
+ 
+ 
+ def trusted_request_host(handler: BaseHTTPRequestHandler) -> bool:
+@@ -2276,7 +2376,7 @@ def trusted_request_host(handler: BaseHTTPRequestHandler) -> bool:
+         return True
+     raw = (handler.headers.get("Host") or "").strip()
+     parsed = urlparse("//" + raw)
+-    return (parsed.hostname or "").lower() in ("127.0.0.1", "localhost", "::1")
++    return (parsed.hostname or "").lower() in LOOPBACK_HOSTNAMES
+ 
+ 
+ def person_query(qs: dict[str, list[str]]) -> int | None:
+@@ -2326,6 +2426,7 @@ class Handler(BaseHTTPRequestHandler):
+ 
+     def do_GET(self) -> None:  # noqa: N802
+         if not trusted_request_host(self):
++            _log_gate_refusal(self, "host", "untrusted-host")
+             self._send(403, b"untrusted Host header\n", "text/plain; charset=utf-8")
+             return
+         parsed = urlparse(self.path)
+@@ -2370,13 +2471,17 @@ class Handler(BaseHTTPRequestHandler):
+ 
+     def do_POST(self) -> None:  # noqa: N802
+         if not trusted_request_host(self):
++            _log_gate_refusal(self, "host", "untrusted-host")
+             self._send(403, b"untrusted Host header\n", "text/plain; charset=utf-8")
+             return
+         if not self.allow_remote_preview and self.client_address[0] not in ("127.0.0.1", "::1"):
++            _log_gate_refusal(self, "client", "non-loopback-client")
+             self._send(403, b"loopback only\n", "text/plain; charset=utf-8")
+             return
+-        if not trusted_post_origin(self):
+-            self._send(403, b"cross-origin POST refused\n", "text/plain; charset=utf-8")
++        origin_allowed, origin_reason = post_origin_verdict(self)
++        if not origin_allowed:
++            _log_gate_refusal(self, "origin", origin_reason)
++            self._send(403, _origin_refusal_body(self, origin_reason), "text/plain; charset=utf-8")
+             return
+         parsed = urlparse(self.path)
+         path = parsed.path
+diff --git a/tests/test_ryd.py b/tests/test_ryd.py
+index 4a1a0c3..a0e21fa 100644
+--- a/tests/test_ryd.py
++++ b/tests/test_ryd.py
+@@ -230,6 +230,58 @@ class WorkspaceTests(WorkspaceCase):
+             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+ 
+ 
++class _StubHandler:
++    def __init__(self, headers: dict[str, str]) -> None:
++        self.headers = headers
++
++
++class OriginVerdictTests(unittest.TestCase):
++    def verdict(self, headers: dict[str, str]):
++        return ryd.post_origin_verdict(_StubHandler(headers))
++
++    def test_no_origin_headers_is_allowed(self) -> None:
++        self.assertEqual(self.verdict({"Host": "127.0.0.1:8765"}), (True, ""))
++
++    def test_default_port_normalization(self) -> None:
++        # A default port written on one side only is the same authority.
++        for headers in (
++            {"Origin": "http://127.0.0.1", "Host": "127.0.0.1:80"},
++            {"Origin": "http://127.0.0.1:80", "Host": "127.0.0.1"},
++            {"Origin": "https://localhost", "Host": "localhost:443"},
++            {"Origin": "http://[::1]:80", "Host": "localhost"},
++        ):
++            with self.subTest(headers=headers):
++                self.assertEqual(self.verdict(headers), (True, ""))
++
++    def test_opaque_origin_reason(self) -> None:
++        self.assertEqual(
++            self.verdict({"Origin": "null", "Host": "127.0.0.1:8765"}),
++            (False, "opaque-origin"),
++        )
++
++    def test_unusable_origins_refuse_without_raising(self) -> None:
++        for origin in (":::", "http://127.0.0.1:99999", "ftp://127.0.0.1:8765", "http://[::1"):
++            with self.subTest(origin=origin):
++                allowed, reason = self.verdict({"Origin": origin, "Host": "127.0.0.1:8765"})
++                self.assertFalse(allowed)
++                self.assertEqual(reason, "unusable-origin")
++
++    def test_port_and_host_mismatch_reasons(self) -> None:
++        self.assertEqual(
++            self.verdict({"Origin": "http://127.0.0.1:9999", "Host": "127.0.0.1:8765"}),
++            (False, "port-mismatch"),
++        )
++        self.assertEqual(
++            self.verdict({"Origin": "http://evil.example:8765", "Host": "127.0.0.1:8765"}),
++            (False, "host-mismatch"),
++        )
++        # Userinfo does not smuggle a foreign host past the check.
++        self.assertEqual(
++            self.verdict({"Origin": "http://127.0.0.1:8765@evil.example:8765", "Host": "127.0.0.1:8765"}),
++            (False, "host-mismatch"),
++        )
++
++
+ class HttpTests(WorkspaceCase):
+     def setUp(self) -> None:
+         super().setUp()
+@@ -292,6 +344,89 @@ class HttpTests(WorkspaceCase):
+         self.assertEqual(status, 303)
+         self.assertEqual(headers["location"], "/settings?ok=Saved.")
+ 
++    def settings_body(self) -> str:
++        return urlencode({"cadence_hours": "24", "anonymity_mode": "dedicated", "timezone": "UTC", "refresh_seconds": "30"})
++
++    def test_loopback_spelling_origin_posts_succeed(self) -> None:
++        # The user's own browser, under any loopback spelling of the
++        # dashboard's address, must pass the origin gate: the Origin and
++        # the Host may spell the same loopback authority differently.
++        host = f"127.0.0.1:{self.port}"
++        for headers in (
++            {"Host": host, "Origin": f"http://localhost:{self.port}"},
++            {"Host": host, "Origin": f"http://[::1]:{self.port}"},
++            {"Host": f"localhost:{self.port}", "Origin": f"http://127.0.0.1:{self.port}"},
++            {"Host": host, "Referer": f"http://localhost:{self.port}/roster"},
++        ):
++            with self.subTest(headers=headers):
++                status, resp_headers, _ = self.request(
++                    "POST",
++                    "/settings",
++                    self.settings_body(),
++                    {**headers, "Content-Type": "application/x-www-form-urlencoded"},
++                )
++                self.assertEqual(status, 303)
++                self.assertEqual(resp_headers["location"], "/settings?ok=Saved.")
++
++    def test_opaque_origin_post_is_refused_with_remedy(self) -> None:
++        status, _, payload = self.request(
++            "POST",
++            "/settings",
++            self.settings_body(),
++            {"Host": f"127.0.0.1:{self.port}", "Origin": "null", "Content-Type": "application/x-www-form-urlencoded"},
++        )
++        self.assertEqual(status, 403)
++        self.assertIn(b"cross-origin", payload)
++        self.assertIn(b"opaque Origin ('null')", payload)
++        self.assertIn(b"open the dashboard directly", payload)
++
++    def test_cross_port_origin_post_is_refused(self) -> None:
++        # A form on another loopback port is a different origin; the
++        # port is the CSRF line and stays refused.
++        status, _, payload = self.request(
++            "POST",
++            "/settings",
++            self.settings_body(),
++            {"Host": f"127.0.0.1:{self.port}", "Origin": "http://127.0.0.1:9999", "Content-Type": "application/x-www-form-urlencoded"},
++        )
++        self.assertEqual(status, 403)
++        self.assertIn(b"cross-origin", payload)
++
++    def test_lookalike_loopback_origin_is_refused(self) -> None:
++        status, _, payload = self.request(
++            "POST",
++            "/settings",
++            self.settings_body(),
++            {"Host": f"127.0.0.1:{self.port}", "Origin": f"http://localhost.evil.example:{self.port}", "Content-Type": "application/x-www-form-urlencoded"},
++        )
++        self.assertEqual(status, 403)
++        self.assertIn(b"cross-origin", payload)
++
++    def test_foreign_referer_post_is_refused(self) -> None:
++        status, _, payload = self.request(
++            "POST",
++            "/settings",
++            self.settings_body(),
++            {"Host": f"127.0.0.1:{self.port}", "Referer": "https://evil.example/form", "Content-Type": "application/x-www-form-urlencoded"},
++        )
++        self.assertEqual(status, 403)
++        self.assertIn(b"cross-origin", payload)
++
++    def test_origin_refusal_is_logged_with_gate_and_headers(self) -> None:
++        err = io.StringIO()
++        with contextlib.redirect_stderr(err):
++            status, _, _ = self.request(
++                "POST",
++                "/settings",
++                self.settings_body(),
++                {"Host": f"127.0.0.1:{self.port}", "Origin": "https://evil.example", "Content-Type": "application/x-www-form-urlencoded"},
++            )
++        self.assertEqual(status, 403)
++        log = err.getvalue()
++        self.assertIn("gate=origin", log)
++        self.assertIn("origin=https://evil.example", log)
++        self.assertIn(f"host=127.0.0.1:{self.port}", log)
++
+     def test_huge_row_ids_redirect_with_an_error(self) -> None:
+         host = f"127.0.0.1:{self.port}"
+         huge = "99999999999999999999"

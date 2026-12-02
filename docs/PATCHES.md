@@ -10,7 +10,9 @@ The plugin's engine is upstream
 `e5d69b239b13b1802d8812d37926b46a3cea90de`. On top of that pin the
 plugin carries a **named, disclosed queue of patches**, each exported
 from an open upstream pull request by
-[nixfred](https://github.com/nixfred) (Fred Nix). Every patch is
+[nixfred](https://github.com/nixfred) (Fred Nix) — plus one fork-local
+patch (170) authored in the SoMaCoSF fork, disclosed as such in its
+entry below. Every patch is
 PROVISIONAL — unmerged upstream — and this file is the public record
 of exactly which ones ship, why, and in what state. The baseline is
 always described as "upstream master + this disclosed patch queue",
@@ -19,7 +21,8 @@ never as plain upstream.
 Queue analysis and load-bearing ranking: `NIX-PRS.md` (SOM-DOC-10969)
 §2 (merge waves) and §3 (the ten most load-bearing PRs). This queue is
 the §5 baseline subset (14 PRs) plus first reserves #68 and #43/#56
-class entries that the service surface needs — 16 patches total.
+class entries that the service surface needs — 16 PR patches, plus
+fork-local 170: 17 patches total.
 
 ```mermaid
 flowchart TD
@@ -33,7 +36,7 @@ flowchart TD
     FATAL -->|yes| STOP["install refuses<br/>exit non-zero"]
     FATAL -->|no| NEXT["next patch"]
     IN --> NEXT
-    NEXT --> TEST["upstream test suite<br/>193 passing at verification"]
+    NEXT --> TEST["upstream test suite<br/>204 passing at latest verification"]
     UPD["bin/ryd-update"] --> REV{"reverse-apply check<br/>against new master"}
     REV -->|applies in reverse| GRAD["GRADUATED: merged upstream<br/>retired from the queue"]
     REV -->|not merged| APPLY
@@ -98,6 +101,7 @@ reproduced the applied/dropped split below exactly.
 | 140 | [#73](https://github.com/k7cfo/remove-your-data/pull/73) | Reply links: catch backslash userinfo, upper-case schemes and Markdown links in the link guard | Round 2 of the same guard: backslash userinfo (`https://evil.com\@broker.com`), upper-case schemes, and Markdown links all bypassed `check_links` even after #42. Ships as a pair with #42, in that order. | APPLIED (via --3way) |
 | 150 | [#43](https://github.com/k7cfo/remove-your-data/pull/43) | Add add-primary and intake-complete so intake can finish without raw SQL | On master the playbook requires `intake_complete=1` before `pack`/`law-request` will run, but no command could set it — the plugin's onboarding flow is impossible without raw SQL. | DROPPED — `git apply` fails at scripts/ryd.py:1719 (same roster region as #52); `--3way` leaves unresolved conflicts in scripts/ryd.py. Recorded, not forced. Intake completion still needs the upstream command set or an upstream merge. |
 | 160 | [#56](https://github.com/k7cfo/remove-your-data/pull/56) | Report database, file and pipe errors as one-line messages instead of tracebacks | A service needs one-line errors and exit codes its panel can show. On master, `main()` had no top-level handler, so routine DB and file errors dumped raw tracebacks. | DROPPED — `git apply` fails at scripts/ryd.py:2315; `--3way` leaves unresolved conflicts in scripts/ryd.py. Recorded, not forced. |
+| 170 | fork-local — no upstream PR (SoMaCoSF/remove-your-data, branch `plugin-baseline`) | Dashboard origin gate: compare parsed authority instead of raw strings, log every gate refusal, refuse with a reason and a remedy | The dashboard is the panel's write surface, and on the post-queue tree the POST origin check compared the Origin's raw netloc to the raw Host header — so the operator's own browser was refused with a bare `403 cross-origin POST refused` whenever the two spelled the same loopback authority differently (`localhost` vs `127.0.0.1` vs `[::1]`, or a default port written on one side only), blocking intake itself. The rework (`post_origin_verdict`) compares parsed hostname + effective port, treats the three loopback spellings as interchangeable, and normalizes default ports. The CSRF boundary is unchanged: a non-loopback origin host, or any port mismatch, is still refused, and the hostile-shape regression test stands unmodified. An opaque Origin (`null`) stays refused — indistinguishable from a hostile sandboxed form — but the refusal body now says why and gives the remedy. Every gate refusal (Host, client, origin) logs one stderr line with gate, reason, and the header values the decision turned on. Adjacent to dropped #75 (strict Host parsing, no fail-open on an unusable Referer): this patch implements none of #75's three items — the pin's Referer-fallback semantics are unchanged and #75 stays dropped on its own merits. | APPLIED — added 2026-12-02 (see "Queue addition" below): plain `git apply` on the post-queue tree, no `--3way` needed; suite 193 → 204 OK; the patched `scripts/ryd.py` and `tests/test_ryd.py` are byte-identical to the fork tree where the fix was authored and exercised. Its 11 tests are the diagnosis matrix (own-browser shapes pass, hostile shapes refuse). |
 
 **Tally: 10 applied (2 via --3way), 6 dropped, 0 forced.** Both fatal
 patches (#25, #47) applied cleanly. The six drops share one shape:
@@ -108,3 +112,34 @@ files; a future re-export against the patched tree, or the upstream
 merges themselves, is how they land. Nothing in this queue is
 hand-edited, ever — a patch that cannot apply is a disclosure, not a
 problem to edit away.
+
+## Queue addition — 170 (2026-12-02, this VM)
+
+Patch 170 is the queue's first fork-local entry: not an upstream PR,
+but the SoMaCoSF fork's own fix, exported from the fork's
+`plugin-baseline` working tree (`scripts/ryd.py` + `tests/test_ryd.py`
+only — CHANGELOG.md excluded per rule 5, as with every patch here).
+It was authored and exercised in the fork (suite 204 green there)
+after the defect refused the operator's own dashboard POSTs on the
+founder's machine.
+
+Method: fresh checkout of the pin; the queue applied in order under
+the drop discipline above — the 2026-11-30 applied/dropped split
+reproduced exactly (10 applied, 110 and 140 via `--3way`; 050, 070,
+080, 090, 150, 160 dropped) and the suite read 193 OK; then 170
+applied on top.
+
+| Tree | Tests | Result |
+|---|---|---|
+| Pin + queue (as above) | 193 | OK |
+| Pin + queue + 170 | 204 | OK |
+
+170 took plain `git apply` — no `--3way`, no re-export, no
+hand-edit — and the two files it produces are byte-identical to the
+fork's exercised copies. It ships last in the queue because it was
+written against the post-queue serve region; if a future upstream
+merge moves that region, 170 follows the same drop discipline as
+every other entry. On the box it lands the next time the engine is
+rebuilt from the queue (`bin/ryd-install` re-applies the whole queue
+from the pin; `bin/ryd-update` re-applies it when upstream master
+moves).
