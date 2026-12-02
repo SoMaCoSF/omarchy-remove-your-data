@@ -1,0 +1,190 @@
+#!/bin/bash
+# Ghost Catalog: SOM-DOC-11016 | somacomarchy.removeyourdata | SoMaCoSF
+# somacomarchy.removeyourdata plugin self-update: the fleet UPDATE
+# contract's apply verb (SOM-DOC-11016). The Update button in the
+# panel does ALL of it, end to end — no terminal steps:
+#
+#   1. snapshot  copy the installed plugin dir into the state dir's
+#      backups/ — NEVER inside ~/.config/omarchy/plugins (a backup
+#      there is a second manifest with the same id and breaks
+#      `omarchy plugin add`; device receipt 2026-12-02).
+#   2. fetch     `omarchy plugin update` where the shell owns the
+#      checkout; `git pull --ff-only` as the fallback where the
+#      plugin dir is a git checkout.
+#   3. install   run the (possibly just-pulled) bin/ryd-install:
+#      the patch queue re-applies HERE, so a queue change carried
+#      by the pulled plugin actually lands in the engine. An apply
+#      that pulls but skips this step has not applied the update.
+#   4. restart   bin/ryd-serve stop+start, only if the dashboard
+#      was running.
+#   5. verdict   exactly one "verdict: ..." line, printed last,
+#      naming the patches count before -> after so the queue
+#      landing is visible (e.g. patches 10/16 -> 11/17).
+#
+# Full log at logs/plugin-update.log under the state dir. Exit 0 on
+# every handled path.
+#
+# Usage: ryd-plugin-update
+
+set -u
+
+plugin_id="somacomarchy.removeyourdata"
+plugin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/remove-your-data"
+log_dir="$state_dir/logs"
+log_file="$log_dir/plugin-update.log"
+receipt="$state_dir/install-receipt.json"
+run_pid_file="$state_dir/plugin-update.pid"
+
+mkdir -p "$log_dir"
+
+say() {
+  echo "ryd-plugin-update: $1" | systemd-cat -t ryd-plugin-update 2>/dev/null || true
+  echo "ryd-plugin-update: $1"
+}
+
+verdict() {
+  echo "verdict: $1"
+}
+
+log_line() {
+  echo "$(date -Is) $1" >> "$log_file"
+}
+
+version_of() {
+  python3 -c "import json;print(json.load(open('$plugin_dir/manifest.json')).get('version',''))" 2>/dev/null || echo ''
+}
+
+# "applied/total" for the patch queue as it stands right now:
+# applied from the install receipt, total from the queue on disk.
+patches_line() {
+  local total=0 applied=0
+  shopt -s nullglob
+  local q=("$plugin_dir"/patches/*.patch)
+  total=${#q[@]}
+  shopt -u nullglob
+  if [[ -f $receipt ]]; then
+    applied="$(python3 -c "
+import json
+try:
+    d = json.load(open('$receipt'))
+    v = d.get('patches_applied')
+    print(len(v) if isinstance(v, list) else (int(v) if v is not None else 0))
+except Exception:
+    print(0)
+" 2>/dev/null || echo 0)"
+  fi
+  echo "$applied/$total"
+}
+
+if [[ -f $run_pid_file ]]; then
+  read -r old_pid < "$run_pid_file" || old_pid=""
+  if [[ -n $old_pid ]] && kill -0 "$old_pid" 2>/dev/null; then
+    say "a plugin update is already running (pid $old_pid) — nothing started"
+    verdict "failed at step start: a plugin update is already running (pid $old_pid)"
+    exit 0
+  fi
+fi
+echo $$ > "$run_pid_file"
+trap 'rm -f "$run_pid_file"' EXIT
+
+before_version="$(version_of)"
+before_head=""
+[[ -d $plugin_dir/.git ]] && before_head="$(git -C "$plugin_dir" rev-parse HEAD 2>/dev/null || echo '')"
+before_patches="$(patches_line)"
+log_line "plugin-update start: version=${before_version:-?} head=${before_head:-none} patches=$before_patches"
+
+# --- step 1: snapshot ---------------------------------------------------
+backup_dir="$state_dir/backups/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$state_dir/backups"
+if cp -a "$plugin_dir" "$backup_dir"; then
+  say "snapshot: pre-update copy at $backup_dir"
+  log_line "snapshot: $backup_dir"
+else
+  say "snapshot failed: could not copy $plugin_dir to $backup_dir — not updating"
+  verdict "failed at step snapshot: could not copy the installed plugin to $backup_dir"
+  exit 0
+fi
+
+# --- step 2: fetch --------------------------------------------------------
+fetch_ok=0
+if command -v omarchy >/dev/null 2>&1; then
+  if timeout 300 omarchy plugin update "$plugin_id" --yes >> "$log_file" 2>&1; then
+    fetch_ok=1
+    say "fetch: omarchy plugin update done"
+  else
+    say "fetch: omarchy plugin update failed — trying git pull"
+    log_line "fetch: omarchy plugin update failed, falling back to git pull"
+  fi
+fi
+if [[ $fetch_ok -eq 0 && -d $plugin_dir/.git ]]; then
+  if git -C "$plugin_dir" pull --ff-only >> "$log_file" 2>&1; then
+    fetch_ok=1
+    say "fetch: git pull --ff-only done"
+  fi
+fi
+if [[ $fetch_ok -eq 0 ]]; then
+  say "fetch failed both ways — see $log_file"
+  log_line "fetch: failed (omarchy and git pull)"
+  verdict "failed at step fetch: could not pull the plugin (omarchy plugin update and git pull both failed) — see $log_file"
+  exit 0
+fi
+
+# --- step 3: install (the queue re-applies here) --------------------------
+if [[ -x $plugin_dir/bin/ryd-install ]]; then
+  if "$plugin_dir/bin/ryd-install" >> "$log_file" 2>&1; then
+    say "install: engine rebuilt, patch queue re-applied"
+    log_line "install: ryd-install ok"
+  else
+    say "install failed — see $log_file and logs/install.log"
+    log_line "install: ryd-install failed"
+    verdict "failed at step install: ryd-install failed after the pull — see $log_file"
+    exit 0
+  fi
+else
+  say "install step skipped: no bin/ryd-install in the pulled plugin"
+  log_line "install: skipped, no ryd-install"
+fi
+
+# --- step 4: restart the dashboard if it was running ----------------------
+if [[ -x $plugin_dir/bin/ryd-serve ]]; then
+  if "$plugin_dir/bin/ryd-serve" status 2>/dev/null | grep -q '^up'; then
+    if "$plugin_dir/bin/ryd-serve" stop >> "$log_file" 2>&1 \
+       && "$plugin_dir/bin/ryd-serve" start >> "$log_file" 2>&1; then
+      say "restart: dashboard restarted on the new engine"
+      log_line "restart: ryd-serve restarted"
+    else
+      say "restart failed — start the dashboard from the panel"
+      log_line "restart: ryd-serve restart failed"
+      verdict "failed at step restart: the dashboard was running and did not restart — start it from the panel"
+      exit 0
+    fi
+  else
+    say "restart: dashboard not running — nothing to restart"
+  fi
+fi
+
+# --- step 5: verdict --------------------------------------------------------
+after_version="$(version_of)"
+after_head=""
+[[ -d $plugin_dir/.git ]] && after_head="$(git -C "$plugin_dir" rev-parse HEAD 2>/dev/null || echo '')"
+after_patches="$(patches_line)"
+log_line "plugin-update done: version=${after_version:-?} head=${after_head:-none} patches=$after_patches"
+
+parts=()
+if [[ -n $before_version && -n $after_version && $before_version != "$after_version" ]]; then
+  parts+=("plugin $before_version -> $after_version")
+elif [[ -n $before_head && -n $after_head && $before_head != "$after_head" ]]; then
+  parts+=("plugin ${before_head:0:7} -> ${after_head:0:7}")
+fi
+if [[ $before_patches != "$after_patches" ]]; then
+  parts+=("patches $before_patches -> $after_patches")
+fi
+
+if [[ ${#parts[@]} -gt 0 ]]; then
+  joined="$(printf '%s; ' "${parts[@]}")"
+  verdict "updated ${joined%; }"
+else
+  verdict "already current (${after_version:-unknown}; patches $after_patches)"
+fi
+exit 0

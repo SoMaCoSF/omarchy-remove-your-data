@@ -240,3 +240,43 @@ submission against the live inbox:
 - **The lanes are provisional.** Every identity minted here carries
   the PROVISIONAL flag on its record. Graduation waits on the K1
   rulings, exactly as the broker lane's does.
+
+## Update-contract adoption — 2026-12-02 (SOM-DOC-11016)
+
+The fleet UPDATE contract (~/workspace/omarchy-plugin/UPDATE-CONTRACT.md)
+now governs this plugin's own updates; RYD is one of its two
+reference implementations. This is the plugin's update, distinct
+from `ryd-update` (the upstream *engine* move to a newer master,
+which keeps its own graduation discipline in docs/PATCHES.md).
+
+- New `bin/ryd-update-check`: components `plugin` (manifest version
+  compare against the plugin repo; raw fetch primary, ls-remote
+  ancestry fallback) and `engine` (install receipt vs the pin in
+  `bin/ryd-install` and the queue in `patches/`). The engine reads
+  `available` when the pin differs OR the receipt accounts for
+  fewer patches than the queue holds — the pulled-but-not-
+  reinstalled state, named in the reason. Typed states per the
+  contract; a local build ahead of the published manifest is
+  `ahead`, never an update offer.
+- New `bin/ryd-plugin-update`: snapshot (state-dir `backups/`,
+  outside the plugins dir) → fetch (`omarchy plugin update`,
+  `git pull --ff-only` fallback) → **install: `ryd-install`
+  re-applies the patch queue** → `ryd-serve` restart when the
+  dashboard was running → one `verdict:` line naming the patches
+  count before → after (`patches 10/16 -> 11/17` shape), so the
+  queue landing is visible in the panel.
+- Panel: new Updates group beside Engine — Check control, gloss
+  readout (versions and patch counts only, per the panel's privacy
+  posture), Update enabled only on roll-up `available`, verdict
+  line shown after apply.
+- Tests: `tests/test_update.py`, 10 cases (check classification
+  incl. ahead + unlanded-queue; apply end-to-end against a local
+  bare remote with fixture install/serve verbs: plugin + queue
+  land together, already-current, failed-at-fetch, snapshot
+  location asserted). Full suite on final bytes: 23/23
+  (13 identity + 10 update).
+- Remainders: committed locally on `imbuement-first-class`; NOT
+  pushed (founder's tap). QML rendering UNVERIFIED — no QML
+  runtime on this VM. On the founder's box, the first panel-driven
+  update after this lands is what carries patch 170's queue from
+  10/16 to 11/17.

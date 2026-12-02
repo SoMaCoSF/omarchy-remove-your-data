@@ -23,7 +23,9 @@ import qs.Commons
 // bin/ryd-serve for the dashboard lifecycle, bin/ryd-next
 // for the upstream next pass (which prepares drafts for approval
 // and sends nothing), bin/ryd-remind for a reminder check,
-// bin/ryd-install / bin/ryd-update for the engine.
+// bin/ryd-install / bin/ryd-update for the engine, and
+// bin/ryd-update-check / bin/ryd-plugin-update for the plugin's
+// own contract updates (SOM-DOC-11016).
 // Nothing here fakes a state: when the engine is absent the panel
 // says so and the action buttons disable.
 Item {
@@ -50,6 +52,15 @@ Item {
   readonly property string dashboardOpenPath: pluginDir + "bin/ryd-dashboard-open"
   readonly property string installPath: pluginDir + "bin/ryd-install"
   readonly property string updatePath: pluginDir + "bin/ryd-update"
+  readonly property string updateCheckPath: pluginDir + "bin/ryd-update-check"
+  readonly property string pluginUpdatePath: pluginDir + "bin/ryd-plugin-update"
+
+  // Update contract state (SOM-DOC-11016): the last check result
+  // (bin/ryd-update-check JSON) or null, and the apply verb's
+  // verdict line after an update runs.
+  property var updateInfo: null
+  property bool updateChecked: false
+  property string updateVerdict: ""
 
   // Reminder row state. The cadence itself is a systemd user timer
   // (remove-your-data-remind.timer, installed by bin/ryd-install);
@@ -85,6 +96,19 @@ Item {
   function readTimerState() {
     if (timerProcess.running) return
     timerProcess.running = true
+  }
+
+  function checkUpdates() {
+    if (updateCheckProcess.running) return
+    updateCheckProcess.command = [root.updateCheckPath]
+    updateCheckProcess.running = true
+  }
+
+  function updatePlugin() {
+    if (pluginUpdateProcess.running) return
+    root.notice = "updating the plugin and re-applying the patch queue…"
+    pluginUpdateProcess.command = [root.pluginUpdatePath]
+    pluginUpdateProcess.running = true
   }
 
   // Open the dashboard: prefer bin/ryd-dashboard-open when the
@@ -125,6 +149,43 @@ Item {
       waitForEnd: true
       onStreamFinished: function (text) {
         root.notice = String(text || "").trim()
+        probe.refresh()
+      }
+    }
+  }
+
+  Process {
+    id: updateCheckProcess
+    running: false
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: function (text) {
+        root.updateChecked = true
+        try { root.updateInfo = JSON.parse(String(text || "")) }
+        catch (e) { root.updateInfo = null }
+      }
+    }
+  }
+
+  Process {
+    id: pluginUpdateProcess
+    running: false
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: function (text) {
+        var out = String(text || "").trim()
+        root.notice = out
+        // The contract verdict is the apply verb's last line
+        // ("verdict: ..."); surface it in the Updates group.
+        var lines = out.split("\n")
+        for (var i = lines.length - 1; i >= 0; i--) {
+          if (lines[i].indexOf("verdict:") === 0) {
+            root.updateVerdict = lines[i]
+            break
+          }
+        }
+        root.updateChecked = false
+        root.updateInfo = null
         probe.refresh()
       }
     }
@@ -230,6 +291,7 @@ Item {
           property bool spinning: lifecycleProcess.running
             || engineProcess.running || nextProcess.running
             || askProcess.running || remindProcess.running
+            || updateCheckProcess.running || pluginUpdateProcess.running
           onLiveChanged: requestPaint()
 
           RotationAnimator on rotation {
@@ -629,6 +691,91 @@ Item {
               text: "Refresh"
               onClicked: probe.refresh()
             }
+          }
+        }
+      }
+
+      GroupBox {
+        Layout.fillWidth: true
+        title: "Updates"
+        visible: probe.state !== "missing"
+
+        ColumnLayout {
+          anchors.fill: parent
+          spacing: Style.space(8)
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Style.space(8)
+
+            Button {
+              text: updateCheckProcess.running ? "Checking…" : "Check for updates"
+              enabled: !updateCheckProcess.running
+              onClicked: root.checkUpdates()
+            }
+
+            Button {
+              // Contract (SOM-DOC-11016): enabled only when the
+              // roll-up state is "available" — never on ahead,
+              // never on unknown.
+              text: pluginUpdateProcess.running ? "Updating…" : "Update plugin"
+              enabled: !pluginUpdateProcess.running
+                       && !!(root.updateInfo
+                             && root.updateInfo.state === "available")
+              onClicked: root.updatePlugin()
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: {
+                if (!root.updateChecked) return "Checks this plugin against its repo and the installed engine against the patch queue it ships. Nothing installs without the button."
+                if (!root.updateInfo) return "Could not check — the check itself produced no answer."
+                function line(name, c) {
+                  if (!c || !c.state) return name + ": could not check"
+                  if (c.state === "available")
+                    return name + ": update available"
+                  if (c.state === "current")
+                    return name + ": up to date"
+                  if (c.state === "ahead")
+                    return name + ": this build is ahead of the published one — nothing to install"
+                  return name + ": could not check — " + (c.reason || "no answer")
+                }
+                var p = root.updateInfo.plugin || {}
+                var e = root.updateInfo.engine || {}
+                var lines = []
+                lines.push(line("plugin", p)
+                  + (p.current ? " (" + p.current
+                     + (p.latest && p.state === "available" ? " → " + p.latest : "")
+                     + ")" : ""))
+                var eng = line("engine", e)
+                if (e.patchesTotal !== undefined && e.patchesTotal !== null)
+                  eng += " — patches " + (e.patchesApplied || 0)
+                    + "/" + e.patchesTotal + " applied"
+                if (e.state === "available" && e.reason) eng += " — " + e.reason
+                lines.push(eng)
+                return lines.join("\n")
+              }
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+              wrapMode: Text.Wrap
+            }
+          }
+
+          Text {
+            Layout.fillWidth: true
+            visible: root.updateVerdict !== ""
+            text: root.updateVerdict
+            color: Color.foreground
+            font.pixelSize: Style.font.body
+            wrapMode: Text.Wrap
+          }
+
+          Text {
+            Layout.fillWidth: true
+            text: "Update runs the whole sequence: a snapshot (kept outside the plugins folder), the pull, the engine rebuild with the patch queue re-applied, and a dashboard restart if it was running. The verdict above is the result. This is the plugin's own update; the Engine group's Update engine is a different act — it moves the engine to upstream's newest master."
+            color: Qt.darker(Color.foreground, 1.5)
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.Wrap
           }
         }
       }

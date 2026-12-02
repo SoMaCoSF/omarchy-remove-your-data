@@ -1,0 +1,201 @@
+#!/bin/bash
+# Ghost Catalog: SOM-DOC-11016 | somacomarchy.removeyourdata | SoMaCoSF
+# somacomarchy.removeyourdata update check, per the fleet UPDATE
+# contract (SOM-DOC-11016, ~/workspace/omarchy-plugin/UPDATE-CONTRACT.md).
+#
+# Read-only. Prints one JSON object; every failure degrades to a
+# typed state with a reason, never a crash and never a false verdict.
+# Two components:
+#
+#   plugin  this plugin's manifest version vs the plugin repo's
+#           published manifest (raw fetch primary; git ls-remote
+#           against the installed checkout's own remote as fallback)
+#   engine  the installed engine (install-receipt.json) vs what this
+#           plugin ships: the pin in bin/ryd-install and the patch
+#           queue in patches/. The engine is "available" when the
+#           pin differs OR the receipt accounts for fewer patches
+#           than the queue holds — the pulled-but-not-reinstalled
+#           state, where the queue has not landed.
+#
+# Versions compare as versions (numeric dotted compare); string
+# inequality is not a compare. A local build ahead of the published
+# one is state "ahead", not an update offer. Pins order only by git
+# ancestry when the remote object is present locally.
+#
+# The plugin manifest URL can be overridden for testing:
+# RYD_PLUGIN_RAW_URL.
+#
+# Usage: ryd-update-check
+
+set -u
+
+plugin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/remove-your-data"
+receipt="$state_dir/install-receipt.json"
+plugin_repo_raw="${RYD_PLUGIN_RAW_URL:-https://raw.githubusercontent.com/SoMaCoSF/omarchy-remove-your-data/master/manifest.json}"
+
+# classify_versions CURRENT LATEST -> current|available|ahead|unknown
+classify_versions() {
+  local cur="$1" lat="$2" i c l n
+  [[ -n $cur && -n $lat ]] || { echo unknown; return; }
+  local -a cp lp
+  IFS='.' read -r -a cp <<< "$cur"
+  IFS='.' read -r -a lp <<< "$lat"
+  n=${#cp[@]}; (( ${#lp[@]} > n )) && n=${#lp[@]}
+  for (( i=0; i<n; i++ )); do
+    c="${cp[i]:-0}"; l="${lp[i]:-0}"
+    [[ $c =~ ^[0-9]+$ && $l =~ ^[0-9]+$ ]] || { echo unknown; return; }
+    if (( 10#$c < 10#$l )); then echo available; return; fi
+    if (( 10#$c > 10#$l )); then echo ahead; return; fi
+  done
+  echo current
+}
+
+# --- plugin component ---------------------------------------------------
+plugin_current=""
+if [[ -f $plugin_dir/manifest.json ]]; then
+  plugin_current="$(python3 -c "import json;print(json.load(open('$plugin_dir/manifest.json')).get('version',''))" 2>/dev/null || echo '')"
+fi
+plugin_latest=""
+plugin_latest_pin=""
+plugin_source=""
+plugin_checked="false"
+plugin_state="unknown"
+plugin_reason="no upstream answer (manifest fetch failed and no git checkout to fall back on)"
+if command -v curl >/dev/null 2>&1; then
+  plugin_latest="$(curl -fsSL --max-time 10 "$plugin_repo_raw" 2>/dev/null \
+    | python3 -c "import json,sys;print(json.load(sys.stdin).get('version',''))" 2>/dev/null || echo '')"
+fi
+if [[ -n $plugin_latest ]]; then
+  plugin_checked="true"
+  plugin_source="manifest"
+  plugin_state="$(classify_versions "$plugin_current" "$plugin_latest")"
+  if [[ $plugin_state == "unknown" ]]; then
+    plugin_reason="versions could not be compared (installed '${plugin_current:-none}', published '$plugin_latest')"
+  else
+    plugin_reason=""
+  fi
+elif [[ -d $plugin_dir/.git ]] && command -v git >/dev/null 2>&1; then
+  local_head="$(git -C "$plugin_dir" rev-parse HEAD 2>/dev/null || echo '')"
+  remote_head="$(git -C "$plugin_dir" ls-remote origin master 2>/dev/null \
+    | awk '{print $1}' || echo '')"
+  if [[ -n $local_head && -n $remote_head ]]; then
+    plugin_checked="true"
+    plugin_source="ls-remote"
+    plugin_latest_pin="$remote_head"
+    if [[ $local_head == "$remote_head" ]]; then
+      plugin_state="current"; plugin_reason=""
+    elif git -C "$plugin_dir" cat-file -e "$remote_head" 2>/dev/null; then
+      if git -C "$plugin_dir" merge-base --is-ancestor "$local_head" "$remote_head" 2>/dev/null; then
+        plugin_state="available"; plugin_reason=""
+      elif git -C "$plugin_dir" merge-base --is-ancestor "$remote_head" "$local_head" 2>/dev/null; then
+        plugin_state="ahead"; plugin_reason=""
+      else
+        plugin_state="unknown"
+        plugin_reason="pins differ and neither is an ancestor of the other (diverged checkouts)"
+      fi
+    else
+      plugin_state="unknown"
+      plugin_reason="pins differ and ancestry cannot be checked without fetching"
+    fi
+  fi
+fi
+
+# --- engine component ---------------------------------------------------
+shipped_pin="$(sed -n 's/^pin="\([0-9a-f]*\)".*/\1/p' "$plugin_dir/bin/ryd-install" | head -n 1)"
+queue_total=0
+shopt -s nullglob
+queue_files=("$plugin_dir"/patches/*.patch)
+queue_total=${#queue_files[@]}
+shopt -u nullglob
+
+engine_pin=""
+engine_applied=0
+engine_dropped=0
+engine_state="unknown"
+engine_reason=""
+if [[ -f $receipt ]]; then
+  read -r engine_pin engine_applied engine_dropped <<< "$(python3 - "$receipt" <<'PYEOF'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    d = {}
+def n(key):
+    v = d.get(key)
+    return len(v) if isinstance(v, list) else (int(v) if v is not None else 0)
+print(d.get("pin", ""), n("patches_applied"), n("patches_dropped"))
+PYEOF
+)"
+  engine_accounted=$(( engine_applied + engine_dropped ))
+  if [[ -n $shipped_pin && -n $engine_pin && $engine_pin != "$shipped_pin" ]]; then
+    engine_state="available"
+    engine_reason=""
+  elif (( engine_accounted < queue_total )); then
+    engine_state="available"
+    engine_reason="the installed receipt accounts for $engine_accounted of $queue_total queue patches — the queue has not fully landed; Update re-runs the installer"
+  else
+    engine_state="current"
+    engine_reason=""
+  fi
+else
+  engine_reason="engine not installed (no install receipt at $receipt)"
+fi
+
+# Roll-up (contract): available > ahead > unknown > current.
+rollup="current"
+for s in "$plugin_state" "$engine_state"; do
+  case "$s" in
+    available) rollup="available" ;;
+    ahead) [[ $rollup != "available" ]] && rollup="ahead" ;;
+    unknown) [[ $rollup == "current" ]] && rollup="unknown" ;;
+  esac
+done
+
+python3 - "$plugin_current" "$plugin_latest" "$plugin_latest_pin" \
+  "$plugin_source" "$plugin_checked" "$plugin_state" "$plugin_reason" \
+  "$engine_pin" "$shipped_pin" "$engine_applied" "$engine_dropped" \
+  "$queue_total" "$engine_state" "$engine_reason" "$rollup" <<'PYEOF'
+import json, sys, datetime
+(pc, pl, ppin, psrc, pchecked, pstate, preason,
+ epin, spin, eapp, edrop, qtotal, estate, ereason, rollup) = sys.argv[1:16]
+def nullif(v):
+    return v if v not in ("", None) else None
+def graded(src):
+    return {"manifest": "primary", "ls-remote": "fallback"}.get(src)
+out = {
+    "contract": 1,
+    "pluginId": "somacomarchy.removeyourdata",
+    "plugin": {
+        "current": nullif(pc), "latest": nullif(pl),
+        "source": nullif(psrc), "checked": pchecked == "true",
+        "updateAvailable": pstate == "available",
+        "state": pstate, "reason": nullif(preason),
+    },
+    "engine": {
+        "pin": nullif(epin), "shippedPin": nullif(spin),
+        "patchesApplied": int(eapp), "patchesDropped": int(edrop),
+        "patchesTotal": int(qtotal),
+        "checked": True,
+        "updateAvailable": estate == "available",
+        "state": estate, "reason": nullif(ereason),
+    },
+    "components": [
+        {"name": "plugin",
+         "current": {"version": nullif(pc), "pin": None},
+         "upstream": {"version": nullif(pl), "pin": nullif(ppin),
+                      "source": nullif(psrc), "graded": graded(psrc)},
+         "checked": pchecked == "true", "state": pstate,
+         "reason": nullif(preason)},
+        {"name": "engine",
+         "current": {"version": None, "pin": nullif(epin)},
+         "upstream": {"version": None, "pin": nullif(spin),
+                      "source": "plugin-queue", "graded": "primary"},
+         "checked": True, "state": estate, "reason": nullif(ereason)},
+    ],
+    "state": rollup,
+    "checkedAt": datetime.datetime.now(datetime.timezone.utc).astimezone().isoformat(),
+}
+print(json.dumps(out, indent=2))
+PYEOF
+exit 0
