@@ -462,3 +462,127 @@ names the right one.
 - Drive-mode history passes records verbatim — retrieval and
   ranking over the thread are imbuuid-mem's lane, not this
   verb's; the surface keying above is the joint.
+
+## Tab seats, State, and Docs — 2026-12-02 (SOM-DOC-11040)
+
+Conformance wave 4 of the panel-standard rollout (SOM-DOC-11033):
+the panel's groups become tab seats, and the panel gains the
+two standard seats it lacked — State and Docs. Presentation
+only: no verb, setting, or flow changed behavior in the move,
+and the suite proves it (below).
+
+### The seats
+
+The mechanism is the conversation panel's (SOM-DOC-11031): a
+tab bar over visibility-gated sections in the panel column.
+The header chrome (hex mark, status line, KPI strip, notice,
+error, the engine-missing install block) stays above the bar,
+present on every tab. The mapping, group for group:
+
+| Tab | Seats |
+|---|---|
+| Roster | "What's next" — the four queue counts, open clocks, Run next pass, Ask / Drive with Tessera |
+| Cases | Dashboard (serve lifecycle on 127.0.0.1:8765, where the cases live) + Reminder (timer state, reminder check) |
+| Chat | "Chat with Tessera" (SOM-DOC-11017), byte-for-byte the same group: modes, Start intake, the proposal slot, the thread, the composer, its two settings |
+| Updates | Updates (SOM-DOC-11016, as-is) + Engine (pin, patch line, Update engine — the different act the Updates caption already cross-referenced) |
+| State | new — ST1–ST5, below |
+| Docs | new — DC1–DC4, below |
+
+The active tab is a panel control: `selectTab` persists it
+through bin/ryd-chat-state (a new `activeTab` key in the
+ui-state file, alongside `expanded` — the panel-level keys
+ride the panel's one state verb), and `open()` re-applies it
+when the settings load lands, so the panel reopens on the tab
+it was left on. A stored value outside the six ids is refused
+by the verb and ignored by the panel.
+
+### State tab (ST1–ST5)
+
+No new machinery where a verb exists: the tab renders the
+probe's status object and the update check's JSON, shown, not
+re-measured.
+
+- **ST1 Identity.** Plugin id; plugin version and update
+  state in the C2 vocabulary from bin/ryd-update-check (the
+  same JSON the Updates tab renders), with sources named:
+  the plugin repo and this branch for the plugin, the pin
+  plus patches applied/total for the engine. Opening the tab
+  runs the check if it has never run.
+- **ST2 Health.** Probe state, dashboard serve up/down on
+  127.0.0.1:8765, workspace DB presence (the probe's queue is
+  null until a DB exists), reminder timer state.
+- **ST3 Footprint.** bin/ryd-probe gained an additive
+  `footprint` block: the state dir path and stat-read byte
+  sizes of its named contents — workspace, takedown.db,
+  identity records, chat thread, update backups, state total.
+  Stat only, no file opened; an unreadable part is null and
+  the tab says "not read". The probe's prior contract keys
+  are untouched.
+- **ST4 Records.** From the probe's identity block (the
+  store's own counts, never a panel-side file scan): registry
+  records (brokers minted), the local chain's counts by class
+  (case/request/clock/evidence/submission/outcome), chain
+  validity and head — plus the loaded chat thread's record
+  count. Probe.qml grew the identity/footprint views to match.
+- **ST5 Last verdicts.** The session's verdict lines —
+  the update apply verdict, the last reminder outcome, the
+  last action notice — or the honest empty sentence: a panel
+  that has produced no verdict says so.
+
+### Docs seat (DC1–DC4)
+
+New verb bin/ryd-docs (on demand, not on the probe's cycle —
+the docs are four files, ~1,200 lines, and do not belong in a
+30-second status object):
+
+- `list` — one JSON object naming the shipped docs: README,
+  the imbuement record (this file), docs/PATCHES.md, and
+  SKILL (panel sections).
+- `read <id>` — the file's text, read from the tree at call
+  time (DC4: no panel-side copy exists). The SKILL read is
+  the one declared excerpt: head matter plus the three
+  sections the panel's controls implement — "The bins, and
+  when to call each", "Privacy rules", "Failure behaviour" —
+  extracted from the shipped file on every read under a
+  preface that says it is an excerpt and names the sections;
+  the full file ships in the tree.
+- The tab renders the list as selector buttons, the selected
+  doc's note, and the text in a read-only selectable
+  TextEdit, with the DC3 honesty on its face: plain-text
+  rendering, markdown structure carried by the source's own
+  line breaks, diagrams as their source text. A doc that
+  cannot be read produces a named failure in the seat, never
+  silence.
+
+### Tests and remainders
+
+- Full suite on final bytes: **53/53** (13 identity + 10
+  update + 15 chat + 15 new). The 11017 guarantees stand
+  untouched, including the ask-mode privacy tests (seeded
+  identifier-bearing thread; adapter-level and chat-level).
+  One pre-existing assertion was extended, not weakened:
+  test_chat.py's defaults pin now includes `activeTab:
+  "roster"` — the ui-state defaults gained the tab control,
+  every 11017 default keeping its value.
+- tests/test_tabs.py (15): activeTab default/round-trip for
+  all six ids/rejection with the stored value kept/existing
+  keys unaffected; probe footprint against a fake state dir
+  (sizes byte-exact; empty state yields nulls; prior contract
+  keys intact); ryd-docs list/read/excerpt shape (non-panel
+  SKILL sections absent) and usage refusals; Panel.qml tab
+  wiring (bar, selectTab persistence, per-tab gates, clause
+  markers) and delimiter balance under the fleet's raw-count
+  measure (post-edit: 270/270 braces, 410/410 parens, 34/34
+  brackets; the pre-edit file reproduces the 11017 record's
+  204/204 under the same measure).
+- QML rendering UNVERIFIED — no QML runtime on this VM. The
+  restructure is pattern-built on the conversation panel's
+  tab shell and this panel's own groups; first device render
+  is acceptance. Two render-level risks are named for that
+  pass: the Docs TextEdit's wheel scrolling inside the panel
+  Flickable, and the State tab's first-open check run racing
+  a manual check from the Updates tab (both call the same
+  guarded verb path; the check process refuses to double-run).
+- Committed locally on `imbuement-first-class` on top of
+  627733d; NOT pushed (the branch push remains the founder's
+  tap). Nothing touched the founder's box.

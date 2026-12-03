@@ -114,6 +114,29 @@ Item {
   readonly property string workspace: status && status.workspace
     ? String(status.workspace) : ""
 
+  // Identity views (the probe's identity block; counts only, the
+  // one hash is the local chain head). Used by the State tab
+  // (SOM-DOC-11040, panel standard ST4).
+  readonly property var identity: status && status.identity
+    ? status.identity : null
+  readonly property int brokersMinted: identity
+    ? Number(identity.brokers_minted || 0) : 0
+  readonly property var localCounts: identity && identity.local
+    ? identity.local : null
+  readonly property string chainHead: identity && identity.chain_head
+    ? String(identity.chain_head) : ""
+  // true | false | null (null = not read); kept as var on purpose.
+  readonly property var chainValid: identity
+    ? identity.chain_valid : null
+
+  // Footprint views (SOM-DOC-11040, panel standard ST3): the
+  // state dir and the byte sizes of its named contents; a size
+  // the probe could not read stays null and the tab says so.
+  readonly property var footprint: status && status.footprint
+    ? status.footprint : null
+  readonly property string stateDir: footprint && footprint.state_dir
+    ? String(footprint.state_dir) : ""
+
   // The alert state: a clock past its legal date, or a case waiting on
   // the person. This is the only state gold marks anywhere in the
   // plugin (estate rule: gold means live/active, here: act now).

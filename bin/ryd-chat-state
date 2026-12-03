@@ -16,6 +16,11 @@
 #                context mode: ask = counts only, drive = the
 #                engine's recap added (bin/ryd-chat).
 #   expanded     bool, default false — the window's big shape.
+#   activeTab    roster|cases|chat|updates|state|docs, default
+#                roster — the tab seat the panel reopens on
+#                (SOM-DOC-11040 tab restructure). A panel-level
+#                key riding this UI state file, as `expanded`
+#                already does.
 #
 # Corrupt-file discipline: a state file that does not parse is
 # reported on stderr and PRESERVED (renamed aside), never silently
@@ -28,7 +33,7 @@
 state_dir="${RYD_CHAT_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/remove-your-data}"
 state_file="$state_dir/ui-state.json"
 
-defaults='{"maxTokens": 8192, "historyDepth": 8, "chatMode": "ask", "expanded": false}'
+defaults='{"maxTokens": 8192, "historyDepth": 8, "chatMode": "ask", "expanded": false, "activeTab": "roster"}'
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "ryd-chat-state: jq not found on PATH" >&2
@@ -87,8 +92,15 @@ case "${1:-}" in
           || { echo "ryd-chat-state: expanded must be true or false" >&2; exit 2; }
         jqarg=(--argjson v "$value")
         ;;
+      activeTab)
+        case "$value" in
+          roster|cases|chat|updates|state|docs) ;;
+          *) echo "ryd-chat-state: activeTab must be roster, cases, chat, updates, state or docs" >&2; exit 2 ;;
+        esac
+        jqarg=(--arg v "$value")
+        ;;
       *)
-        echo "ryd-chat-state: unknown key '$key' (maxTokens | historyDepth | chatMode | expanded)" >&2
+        echo "ryd-chat-state: unknown key '$key' (maxTokens | historyDepth | chatMode | expanded | activeTab)" >&2
         exit 2
         ;;
     esac

@@ -30,6 +30,17 @@ import qs.Commons
 // context adapter bin/ryd-chat-context, settings persisted by
 // bin/ryd-chat-state, engine commands proposed by the model run
 // only on the person's tap.
+//
+// SOM-DOC-11040 (panel standard, SOM-DOC-11033): the groups are
+// TAB SEATS — Roster (What's next), Cases (Dashboard +
+// Reminder), Chat, Updates (Updates + Engine), State (ST1–ST5,
+// rendered from the probe and the check verb), Docs (DC1–DC4,
+// the shipped docs read in-panel through bin/ryd-docs). The
+// mechanism is the conversation panel's: a tab bar over
+// visibility-gated sections, the active tab persisted as a
+// panel control (the ui-state file's activeTab key), so the
+// panel reopens on the tab it was left on. No group's behavior
+// changed in the move; the seats are presentation only.
 // Nothing here fakes a state: when the engine is absent the panel
 // says so and the action buttons disable.
 Item {
@@ -60,6 +71,7 @@ Item {
   readonly property string pluginUpdatePath: pluginDir + "bin/ryd-plugin-update"
   readonly property string chatPath: pluginDir + "bin/ryd-chat"
   readonly property string chatStatePath: pluginDir + "bin/ryd-chat-state"
+  readonly property string docsPath: pluginDir + "bin/ryd-docs"
 
   // Chat state (SOM-DOC-11017). The thread is bin/ryd-chat's
   // JSONL store in the plugin state dir, read back through its
@@ -72,6 +84,21 @@ Item {
   property int chatHistoryDepth: 8
   property bool chatSettingsLoaded: false
   property string chatStateOp: ""
+
+  // Tab seats (SOM-DOC-11040). activeTab is a panel control:
+  // persisted through bin/ryd-chat-state (the ui-state file) on
+  // every switch and re-applied when the settings load lands.
+  property string activeTab: "roster"
+  readonly property var tabIds: ["roster", "cases", "chat",
+                                 "updates", "state", "docs"]
+
+  // Docs seat state (SOM-DOC-11040, DC2): the shipped docs list
+  // and the selected doc's text, read on demand through
+  // bin/ryd-docs — the seat holds no copy of any doc (DC4).
+  property var docsList: []
+  property string docsCurrent: ""
+  property string docsText: ""
+  property bool docsLoaded: false
 
   // The in-flight chat turn: the message lands in the thread
   // view at once, with a live slot the streamed reply fills
@@ -177,7 +204,10 @@ Item {
       if (s.maxTokens) root.chatMaxTokens = s.maxTokens
       if (s.historyDepth !== undefined && s.historyDepth !== null)
         root.chatHistoryDepth = s.historyDepth
+      if (s.activeTab && root.tabIds.indexOf(s.activeTab) >= 0)
+        root.activeTab = s.activeTab
       root.chatSettingsLoaded = true
+      root.onTabShown(root.activeTab)
     } catch (e) { /* defaults stand; the state verb is the store */ }
   }
 
@@ -192,6 +222,59 @@ Item {
     if (root.chatMode === mode) return
     root.chatMode = mode
     root.saveChatSetting("chatMode", mode)
+  }
+
+  // ------------------------------------------------------------
+  // Tab seats + State/Docs data (SOM-DOC-11040).
+
+  function selectTab(name) {
+    if (root.tabIds.indexOf(name) < 0) return
+    if (root.activeTab !== name) {
+      root.activeTab = name
+      root.saveChatSetting("activeTab", name)
+    }
+    root.onTabShown(name)
+  }
+
+  // The lazy loads a seat performs when it becomes visible:
+  // State reads the update check if it has never run (ST1's
+  // source is the check verb); Docs reads its list once (DC2).
+  function onTabShown(name) {
+    if (name === "state" && !root.updateChecked
+        && !updateCheckProcess.running) root.checkUpdates()
+    if (name === "docs" && !root.docsLoaded) root.loadDocsList()
+  }
+
+  function loadDocsList() {
+    if (docsListProcess.running) return
+    docsListProcess.command = [root.docsPath, "list"]
+    docsListProcess.running = true
+  }
+
+  function loadDoc(id) {
+    if (!id || docsReadProcess.running) return
+    root.docsCurrent = id
+    root.docsText = ""
+    docsReadProcess.command = [root.docsPath, "read", id]
+    docsReadProcess.running = true
+  }
+
+  function fmtBytes(v) {
+    if (v === null || v === undefined) return "not read"
+    var n = Number(v)
+    if (n < 1024) return n + " B"
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB"
+    if (n < 1024 * 1024 * 1024)
+      return (n / (1024 * 1024)).toFixed(1) + " MB"
+    return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB"
+  }
+
+  // The C2 state vocabulary in the State tab's words.
+  function stateWord(s) {
+    if (s === "current") return "up to date"
+    if (s === "available") return "update available"
+    if (s === "ahead") return "ahead of the published build"
+    return "could not check"
   }
 
   function refreshThread() {
@@ -406,6 +489,38 @@ Item {
   }
 
   Process {
+    id: docsListProcess
+    running: false
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: function (text) {
+        try {
+          var parsed = JSON.parse(String(text || ""))
+          root.docsList = parsed.docs || []
+        } catch (e) { root.docsList = [] }
+        root.docsLoaded = true
+        if (root.docsList.length > 0 && root.docsCurrent === "")
+          root.loadDoc(root.docsList[0].id)
+        else if (root.docsList.length === 0)
+          root.docsText = "the docs list could not be read — the shipped docs are README.md, docs/IMBUEMENT.md, docs/PATCHES.md and SKILL.md in the plugin tree"
+      }
+    }
+  }
+
+  Process {
+    id: docsReadProcess
+    running: false
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: function (text) {
+        var t = String(text || "")
+        root.docsText = t !== "" ? t
+          : "this doc could not be read — it ships in the plugin tree; bin/ryd-docs names the failure on its stderr"
+      }
+    }
+  }
+
+  Process {
     id: chatRunProcess
     running: false
     stdout: StdioCollector {
@@ -500,6 +615,7 @@ Item {
             || askProcess.running || remindProcess.running
             || updateCheckProcess.running || pluginUpdateProcess.running
             || chatAskProcess.running || chatRunProcess.running
+            || docsListProcess.running || docsReadProcess.running
           onLiveChanged: requestPaint()
 
           RotationAnimator on rotation {
@@ -605,10 +721,58 @@ Item {
         wrapMode: Text.Wrap
       }
 
+      // Tab bar (SOM-DOC-11040): the seats — Roster, Cases,
+      // Chat, Updates, State, Docs. Bold marks the active tab;
+      // the choice is a panel control, persisted on the switch,
+      // and the panel reopens on the tab it was left on.
+      RowLayout {
+        Layout.fillWidth: true
+        spacing: Style.space(6)
+
+        Button {
+          text: "Roster"
+          font.bold: root.activeTab === "roster"
+          onClicked: root.selectTab("roster")
+        }
+
+        Button {
+          text: "Cases"
+          font.bold: root.activeTab === "cases"
+          onClicked: root.selectTab("cases")
+        }
+
+        Button {
+          text: "Chat"
+          font.bold: root.activeTab === "chat"
+          onClicked: root.selectTab("chat")
+        }
+
+        Button {
+          text: "Updates"
+          font.bold: root.activeTab === "updates"
+          onClicked: root.selectTab("updates")
+        }
+
+        Button {
+          text: "State"
+          font.bold: root.activeTab === "state"
+          onClicked: root.selectTab("state")
+        }
+
+        Button {
+          text: "Docs"
+          font.bold: root.activeTab === "docs"
+          onClicked: root.selectTab("docs")
+        }
+
+        Item { Layout.fillWidth: true }
+      }
+
       GroupBox {
         Layout.fillWidth: true
         title: "What's next"
-        visible: probe.state !== "missing"
+        visible: root.activeTab === "roster"
+                 && probe.state !== "missing"
 
         ColumnLayout {
           anchors.fill: parent
@@ -760,7 +924,8 @@ Item {
       GroupBox {
         Layout.fillWidth: true
         title: "Chat with Tessera"
-        visible: probe.state !== "missing"
+        visible: root.activeTab === "chat"
+                 && probe.state !== "missing"
 
         ColumnLayout {
           anchors.fill: parent
@@ -1048,7 +1213,8 @@ Item {
       GroupBox {
         Layout.fillWidth: true
         title: "Reminder"
-        visible: probe.state !== "missing"
+        visible: root.activeTab === "cases"
+                 && probe.state !== "missing"
 
         ColumnLayout {
           anchors.fill: parent
@@ -1103,7 +1269,8 @@ Item {
       GroupBox {
         Layout.fillWidth: true
         title: "Dashboard"
-        visible: probe.state !== "missing"
+        visible: root.activeTab === "cases"
+                 && probe.state !== "missing"
 
         ColumnLayout {
           anchors.fill: parent
@@ -1146,7 +1313,8 @@ Item {
       GroupBox {
         Layout.fillWidth: true
         title: "Engine"
-        visible: probe.state !== "missing"
+        visible: root.activeTab === "updates"
+                 && probe.state !== "missing"
 
         ColumnLayout {
           anchors.fill: parent
@@ -1194,7 +1362,8 @@ Item {
       GroupBox {
         Layout.fillWidth: true
         title: "Updates"
-        visible: probe.state !== "missing"
+        visible: root.activeTab === "updates"
+                 && probe.state !== "missing"
 
         ColumnLayout {
           anchors.fill: parent
@@ -1273,6 +1442,340 @@ Item {
             font.pixelSize: Style.font.caption
             wrapMode: Text.Wrap
           }
+        }
+      }
+
+      // ---- State tab (SOM-DOC-11040; panel standard ST1–ST5).
+      // Everything here renders state the panel's own verbs
+      // already produce — the probe's status object and the
+      // update check's JSON — shown, not re-measured.
+      ColumnLayout {
+        Layout.fillWidth: true
+        visible: root.activeTab === "state"
+        spacing: Style.space(10)
+
+        GroupBox {
+          Layout.fillWidth: true
+          title: "Identity"
+
+          ColumnLayout {
+            anchors.fill: parent
+            spacing: Style.space(4)
+
+            Text {
+              Layout.fillWidth: true
+              text: "plugin: somacomarchy.removeyourdata"
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+            }
+
+            // ST1: version + update state from the check verb,
+            // the same JSON the Updates tab renders.
+            Text {
+              Layout.fillWidth: true
+              text: {
+                if (!root.updateChecked)
+                  return "version and update state: not checked yet — the check verb reads the installed manifest against the plugin repo"
+                if (!root.updateInfo)
+                  return "version and update state: the check produced no answer"
+                var p = root.updateInfo.plugin || {}
+                var line = "plugin version " + String(p.current || "?")
+                  + " — " + root.stateWord(p.state)
+                if (p.state === "available" && p.latest)
+                  line += " (" + String(p.current || "?")
+                    + " → " + String(p.latest) + ")"
+                if (p.state === "unknown" && p.reason)
+                  line += " — " + String(p.reason)
+                return line
+              }
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+              wrapMode: Text.Wrap
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: "engine pin " + (probe.pin !== "" ? probe.pin : "not read")
+                + (probe.patchesLine !== "" ? "  ·  " + probe.patchesLine : "")
+                + (root.updateChecked && root.updateInfo
+                   ? "  ·  engine " + root.stateWord(
+                       (root.updateInfo.engine || {}).state)
+                   : "")
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+              wrapMode: Text.Wrap
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: "Sources: the plugin check reads SoMaCoSF/omarchy-remove-your-data (this build rides branch imbuement-first-class); the engine is upstream remove-your-data at the pin, with the disclosed patch queue (docs/PATCHES.md)."
+              color: Qt.darker(Color.foreground, 1.5)
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.Wrap
+            }
+
+            Button {
+              text: updateCheckProcess.running ? "Checking…" : "Check for updates"
+              enabled: !updateCheckProcess.running
+              onClicked: root.checkUpdates()
+            }
+          }
+        }
+
+        GroupBox {
+          Layout.fillWidth: true
+          title: "Health"
+
+          ColumnLayout {
+            anchors.fill: parent
+            spacing: Style.space(4)
+
+            // ST2: the probe's own fields, shown as read.
+            Text {
+              Layout.fillWidth: true
+              text: "panel state: " + probe.state
+                + (probe.error !== "" ? " — " + probe.error : "")
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+              wrapMode: Text.Wrap
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: probe.serverUp
+                ? "dashboard serve: up on 127.0.0.1:" + probe.port + " (loopback only)"
+                : "dashboard serve: down on 127.0.0.1:" + probe.port + " — start it from the Cases tab"
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+              wrapMode: Text.Wrap
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: probe.queue
+                ? "workspace database: present; the probe reads it read-only"
+                : "workspace database: not present yet — it exists once the engine is installed and intake has run"
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+              wrapMode: Text.Wrap
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: "reminder timer: " + root.timerState
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+              wrapMode: Text.Wrap
+            }
+          }
+        }
+
+        GroupBox {
+          Layout.fillWidth: true
+          title: "Footprint"
+
+          ColumnLayout {
+            anchors.fill: parent
+            spacing: Style.space(4)
+
+            // ST3: the probe's footprint block — stat-read
+            // sizes of the state dir's named contents.
+            Text {
+              Layout.fillWidth: true
+              text: probe.footprint
+                ? "state dir: " + probe.stateDir
+                : "footprint not read yet — the probe reports it with its next cycle"
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+              wrapMode: Text.Wrap
+            }
+
+            Text {
+              Layout.fillWidth: true
+              visible: !!probe.footprint
+              text: probe.footprint
+                ? "workspace: " + root.fmtBytes(probe.footprint.workspace_bytes)
+                  + "  ·  takedown.db: " + root.fmtBytes(probe.footprint.db_bytes)
+                : ""
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+            }
+
+            Text {
+              Layout.fillWidth: true
+              visible: !!probe.footprint
+              text: probe.footprint
+                ? "identity records: " + root.fmtBytes(probe.footprint.identity_bytes)
+                  + "  ·  chat thread: " + root.fmtBytes(probe.footprint.thread_bytes)
+                : ""
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+            }
+
+            Text {
+              Layout.fillWidth: true
+              visible: !!probe.footprint
+              text: probe.footprint
+                ? "update backups: " + root.fmtBytes(probe.footprint.backups_bytes)
+                  + "  ·  state total: " + root.fmtBytes(probe.footprint.total_bytes)
+                : ""
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: "Backups are the update contract's snapshots — kept here in the state dir, never inside the plugins folder."
+              color: Qt.darker(Color.foreground, 1.5)
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.Wrap
+            }
+          }
+        }
+
+        GroupBox {
+          Layout.fillWidth: true
+          title: "Records"
+
+          ColumnLayout {
+            anchors.fill: parent
+            spacing: Style.space(4)
+
+            // ST4: counts from the probe's identity block (the
+            // store's own counts — never a file scan by the
+            // panel) plus the loaded chat thread's length.
+            Text {
+              Layout.fillWidth: true
+              text: "registry records (brokers minted): " + probe.brokersMinted
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: probe.localCounts
+                ? "identity chain — case " + Number(probe.localCounts.case || 0)
+                  + "  ·  request " + Number(probe.localCounts.request || 0)
+                  + "  ·  clock " + Number(probe.localCounts.clock || 0)
+                  + "  ·  evidence " + Number(probe.localCounts.evidence || 0)
+                  + "  ·  submission " + Number(probe.localCounts.submission || 0)
+                  + "  ·  outcome " + Number(probe.localCounts.outcome || 0)
+                : "identity chain: not read"
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+              wrapMode: Text.Wrap
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: "chain: " + (probe.chainValid === null
+                  ? "not read"
+                  : probe.chainValid ? "valid" : "INVALID — the record names it; see the Docs tab")
+                + (probe.chainHead !== ""
+                   ? "  ·  head " + probe.chainHead.substring(0, 12) + "…"
+                   : "")
+              color: probe.chainValid === false ? Color.urgent : Color.foreground
+              font.pixelSize: Style.font.body
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: "chat thread: " + root.chatRecords.length
+                + " records loaded (bin/ryd-chat thread)"
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+            }
+          }
+        }
+
+        GroupBox {
+          Layout.fillWidth: true
+          title: "Last verdicts"
+
+          ColumnLayout {
+            anchors.fill: parent
+            spacing: Style.space(4)
+
+            // ST5: the session's verdict lines, newest source
+            // first; a panel with none says so.
+            Text {
+              Layout.fillWidth: true
+              text: {
+                var lines = []
+                if (root.updateVerdict !== "")
+                  lines.push(root.updateVerdict)
+                if (root.lastRemind !== "")
+                  lines.push("reminder — " + root.lastRemind)
+                if (root.notice !== "")
+                  lines.push("last action — " + root.notice)
+                return lines.length > 0 ? lines.join("\n")
+                  : "No verdicts yet this session — update runs, reminder checks, and panel actions record their outcomes here."
+              }
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+              wrapMode: Text.Wrap
+            }
+          }
+        }
+      }
+
+      // ---- Docs tab (SOM-DOC-11040; panel standard DC1–DC4).
+      // The seat lists the docs the tree ships and renders the
+      // selected one, read at open time through bin/ryd-docs.
+      ColumnLayout {
+        Layout.fillWidth: true
+        visible: root.activeTab === "docs"
+        spacing: Style.space(10)
+
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: Style.space(6)
+
+          Repeater {
+            model: root.docsList
+
+            delegate: Button {
+              text: String(modelData.title || modelData.id || "")
+              font.bold: root.docsCurrent === modelData.id
+              onClicked: root.loadDoc(modelData.id)
+            }
+          }
+
+          Item { Layout.fillWidth: true }
+        }
+
+        Text {
+          Layout.fillWidth: true
+          visible: root.docsCurrent !== ""
+          text: {
+            for (var i = 0; i < root.docsList.length; i++)
+              if (root.docsList[i].id === root.docsCurrent)
+                return String(root.docsList[i].note || "")
+            return ""
+          }
+          color: Qt.darker(Color.foreground, 1.5)
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.Wrap
+        }
+
+        TextEdit {
+          Layout.fillWidth: true
+          Layout.preferredHeight: 380
+          text: root.docsText
+          readOnly: true
+          selectByMouse: true
+          color: Color.foreground
+          font.family: "monospace"
+          font.pixelSize: Style.font.bodySmall
+          wrapMode: TextEdit.Wrap
+        }
+
+        Text {
+          Layout.fillWidth: true
+          text: "Plain-text rendering is the Docs seat's v1 (panel standard, DC3): the markdown source reads as written, its structure carried by its own line breaks; diagrams read as their source text. The seat reads the shipped files through bin/ryd-docs at open time — there is no panel-side copy (DC4)."
+          color: Qt.darker(Color.foreground, 1.5)
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.Wrap
         }
       }
 

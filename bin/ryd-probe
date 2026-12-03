@@ -16,7 +16,17 @@
 #                           "evidence": int, "submission": int,
 #                           "outcome": int},
 #                 "chain_head": str|null, "chain_valid": bool|null},
+#    "footprint": {"state_dir": str, "workspace_bytes": int|null,
+#                  "db_bytes": int|null, "identity_bytes": int|null,
+#                  "thread_bytes": int|null,
+#                  "backups_bytes": int|null,
+#                  "total_bytes": int|null},
 #    "workspace": str}
+#
+# "footprint" (SOM-DOC-11040) feeds the panel's State tab (panel
+# standard ST3): sizes of the state dir's named contents, read by
+# stat only — no file is opened. A part that cannot be read is
+# null, never a guess.
 #
 # "queue" is null when no workspace DB exists. COUNTS ONLY: this probe
 # never emits names, emails, phone numbers, listing URLs, or broker
@@ -310,16 +320,61 @@ def identity_counts() -> dict:
     return out
 
 
+def _file_bytes(path: Path) -> int | None:
+    try:
+        return path.stat().st_size if path.is_file() else None
+    except OSError:
+        return None
+
+
+def _dir_bytes(path: Path) -> int | None:
+    try:
+        if not path.is_dir():
+            return None
+        total = 0
+        for p in path.rglob("*"):
+            try:
+                if p.is_file() and not p.is_symlink():
+                    total += p.stat().st_size
+            except OSError:
+                pass
+        return total
+    except Exception:
+        return None
+
+
+def footprint() -> dict:
+    """State-dir footprint for the State tab (ST3). Stat only;
+    unreadable parts are null."""
+    return {
+        "state_dir": str(STATE),
+        "workspace_bytes": _dir_bytes(WORKSPACE),
+        "db_bytes": _file_bytes(DB),
+        "identity_bytes": _file_bytes(IDENTITY_RECORDS),
+        "thread_bytes": _file_bytes(STATE / "chat-thread.jsonl"),
+        "backups_bytes": _dir_bytes(STATE / "backups"),
+        "total_bytes": _dir_bytes(STATE),
+    }
+
+
 def main() -> int:
     try:
         engine = engine_info()
     except Exception:
         engine = {"installed": False, "pin": None, "patches_applied": 0, "patches_total": 0}
+    try:
+        fp = footprint()
+    except Exception:
+        fp = {"state_dir": str(STATE), "workspace_bytes": None,
+              "db_bytes": None, "identity_bytes": None,
+              "thread_bytes": None, "backups_bytes": None,
+              "total_bytes": None}
     out = {
         "engine": engine,
         "server": {"up": server_up(), "port": PORT},
         "queue": queue_counts(),
         "identity": identity_counts(),
+        "footprint": fp,
         "workspace": str(WORKSPACE),
     }
     print(json.dumps(out))

@@ -357,9 +357,14 @@ class ChatStateCase(unittest.TestCase):
 
     def test_defaults_and_roundtrip(self):
         out = self.run_state("get")
+        # The defaults gained activeTab with the tab restructure
+        # (SOM-DOC-11040): the panel's tab seat is a persisted
+        # panel control in the same ui-state file. Every 11017
+        # default below keeps its value.
         self.assertEqual(json.loads(out.stdout),
                          {"maxTokens": 8192, "historyDepth": 8,
-                          "chatMode": "ask", "expanded": False})
+                          "chatMode": "ask", "expanded": False,
+                          "activeTab": "roster"})
         self.assertEqual(self.run_state("set", "chatMode", "drive")
                          .returncode, 0)
         self.assertEqual(self.run_state("set", "maxTokens", "4096")
