@@ -31,6 +31,7 @@
     "panel": "Panel.qml",
     "service": "Service.qml"
   },
+  "branch": "imbuement-first-class",
   "id": "somacomarchy.removeyourdata",
   "keepLoaded": true,
   "kinds": [
@@ -41,5 +42,5 @@
   "license": "Apache-2.0",
   "name": "Remove Your Data",
   "schemaVersion": 1,
-  "version": "0.5.1"
+  "version": "0.5.2"
 }

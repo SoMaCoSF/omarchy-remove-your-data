@@ -629,3 +629,39 @@ panel's own probe, and carries the one repeating act —
 wait for the person). Chat (ask/drive), intake, and the web
 dashboard stay standalone in v1 (CT20/OPEN-4). QML rendering
 UNVERIFIED until the box.
+
+## Declared branch — v0.5.2 (2026-12-03, SOM-DOC-11016)
+
+The founder's TUI update press failed at step check: the
+CLI's generic apply graded a fresh clone of master and
+refused his (correct) imbuement-first-class checkout. The
+diagnosis found the branch was prose, not data, everywhere
+— and this plugin's own check verb hardcoded master twice
+(the raw-manifest URL and the ls-remote fallback), grading
+the installed 0.5.x against the line that carries v0.4.0.
+
+The fix, in this tree:
+
+- manifest.json declares it: `"branch":
+  "imbuement-first-class"`.
+- bin/ryd-update-check resolves the declared branch from
+  the manifest (absent → master, the old behavior), names
+  it in the raw URL and the ls-remote fallback, and states
+  it in the verdict (plugin.branch, and the component's
+  upstream.branch).
+- bin/ryd-plugin-update gates before the snapshot: an
+  installed checkout on any branch but the declared one
+  refuses at step check, naming both branches; the fetch
+  then fast-forwards the declared branch explicitly
+  (fetch + merge --ff-only origin/<branch>) instead of
+  delegating to the shell's update or a bare pull.
+
+Fixtures (tests/test_update.py, 14 tests): the ls-remote
+fallback grades the declared branch (available where
+grading master would say current); a declared-branch
+install updates 0.5.0 → next along the branch with master
+never the source; an undeclared-branch checkout refuses
+before any snapshot; the no-branch fixtures grade master
+exactly as before. The CLI side of the same fix (its
+generic clone-grade learns the declared branch) ships as
+somacomarchy.cli v0.2.5.

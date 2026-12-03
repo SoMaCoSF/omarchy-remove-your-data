@@ -10,7 +10,14 @@
 #      `omarchy plugin add`; device receipt 2026-12-02).
 #   2. fetch     `omarchy plugin update` where the shell owns the
 #      checkout; `git pull --ff-only` as the fallback where the
-#      plugin dir is a git checkout.
+#      plugin dir is a git checkout. When the manifest declares
+#      a branch (v0.5.2: "branch" in manifest.json — the imbued
+#      build tracks imbuement-first-class, not master), a gate
+#      runs first: the installed checkout must BE on the
+#      declared branch (a checkout on any other branch refuses
+#      at step check — the protection the fleet check always
+#      intended), and the fetch fast-forwards the declared
+#      branch explicitly, never the default.
 #   3. install   run the (possibly just-pulled) bin/ryd-install:
 #      the patch queue re-applies HERE, so a queue change carried
 #      by the pulled plugin actually lands in the engine. An apply
@@ -55,6 +62,12 @@ version_of() {
   python3 -c "import json;print(json.load(open('$plugin_dir/manifest.json')).get('version',''))" 2>/dev/null || echo ''
 }
 
+# The branch this plugin tracks, declared in its own manifest
+# (empty = no declaration: the default-branch flow, unchanged).
+declared_branch() {
+  python3 -c "import json;print(json.load(open('$plugin_dir/manifest.json')).get('branch','') or '')" 2>/dev/null || echo ''
+}
+
 # "applied/total" for the patch queue as it stands right now:
 # applied from the install receipt, total from the queue on disk.
 patches_line() {
@@ -94,6 +107,23 @@ before_head=""
 before_patches="$(patches_line)"
 log_line "plugin-update start: version=${before_version:-?} head=${before_head:-none} patches=$before_patches"
 
+# --- step check: the declared-branch gate (v0.5.2) ------------------------
+# A checkout on an undeclared branch refuses here, before any
+# snapshot or fetch: updating it would grade and pull the wrong
+# line of the repo. No git checkout -> nothing to gate (the
+# shell owns the checkout then, and the fetch step speaks).
+declared="$(declared_branch)"
+if [[ -n $declared && -d $plugin_dir/.git ]]; then
+  actual_branch="$(git -C "$plugin_dir" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
+  if [[ $actual_branch != "$declared" ]]; then
+    say "check failed: installed checkout is on branch '${actual_branch:-detached}', this plugin declares branch '$declared'"
+    log_line "check: refused — checkout on '${actual_branch:-detached}', declared '$declared'"
+    verdict "failed at step check: the installed copy is a checkout of branch ${actual_branch:-detached}; this plugin declares branch $declared — refusing to update a checkout on an undeclared branch"
+    exit 0
+  fi
+  log_line "check: checkout on declared branch $declared"
+fi
+
 # --- step 1: snapshot ---------------------------------------------------
 backup_dir="$state_dir/backups/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$state_dir/backups"
@@ -108,7 +138,23 @@ fi
 
 # --- step 2: fetch --------------------------------------------------------
 fetch_ok=0
-if command -v omarchy >/dev/null 2>&1; then
+if [[ -n $declared && -d $plugin_dir/.git ]]; then
+  # Declared branch: fast-forward THAT branch explicitly. The
+  # shell's plugin update and a bare pull both speak for the
+  # checkout's configured upstream, which is how the imbued
+  # line ended up graded against master; naming the branch
+  # leaves nothing to interpretation.
+  if git -C "$plugin_dir" fetch origin "$declared" >> "$log_file" 2>&1 \
+     && git -C "$plugin_dir" merge --ff-only "origin/$declared" >> "$log_file" 2>&1; then
+    fetch_ok=1
+    say "fetch: git fast-forward on declared branch $declared done"
+    log_line "fetch: ff-only origin/$declared"
+  else
+    say "fetch failed on declared branch $declared — see $log_file"
+    log_line "fetch: failed on declared branch $declared"
+  fi
+fi
+if [[ $fetch_ok -eq 0 && -z $declared ]] && command -v omarchy >/dev/null 2>&1; then
   if timeout 300 omarchy plugin update "$plugin_id" --yes >> "$log_file" 2>&1; then
     fetch_ok=1
     say "fetch: omarchy plugin update done"
@@ -117,16 +163,20 @@ if command -v omarchy >/dev/null 2>&1; then
     log_line "fetch: omarchy plugin update failed, falling back to git pull"
   fi
 fi
-if [[ $fetch_ok -eq 0 && -d $plugin_dir/.git ]]; then
+if [[ $fetch_ok -eq 0 && -z $declared && -d $plugin_dir/.git ]]; then
   if git -C "$plugin_dir" pull --ff-only >> "$log_file" 2>&1; then
     fetch_ok=1
     say "fetch: git pull --ff-only done"
   fi
 fi
 if [[ $fetch_ok -eq 0 ]]; then
-  say "fetch failed both ways — see $log_file"
-  log_line "fetch: failed (omarchy and git pull)"
-  verdict "failed at step fetch: could not pull the plugin (omarchy plugin update and git pull both failed) — see $log_file"
+  say "fetch failed — see $log_file"
+  log_line "fetch: failed"
+  if [[ -n $declared ]]; then
+    verdict "failed at step fetch: could not fast-forward the declared branch $declared — see $log_file"
+  else
+    verdict "failed at step fetch: could not pull the plugin (omarchy plugin update and git pull both failed) — see $log_file"
+  fi
   exit 0
 fi
 

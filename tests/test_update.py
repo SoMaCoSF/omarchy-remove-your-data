@@ -51,10 +51,12 @@ class CheckCase(unittest.TestCase):
         self.upstream = self.tmp / "upstream-manifest.json"
 
     def run_check(self, installed="0.5.0", upstream="0.5.0",
-                  queue=16, receipt=None, raw_url=None):
-        write(self.plugin / "manifest.json",
-              json.dumps({"id": "somacomarchy.removeyourdata",
-                          "version": installed}))
+                  queue=16, receipt=None, raw_url=None, branch=None):
+        man = {"id": "somacomarchy.removeyourdata",
+               "version": installed}
+        if branch:
+            man["branch"] = branch
+        write(self.plugin / "manifest.json", json.dumps(man))
         for i in range(queue):
             write(self.plugin / "patches" / ("%03d-fixture.patch" % i),
                   "fixture\n")
@@ -127,6 +129,91 @@ class CheckCase(unittest.TestCase):
         self.assertEqual(r["engine"]["state"], "unknown")
         self.assertIn("not installed", r["engine"]["reason"])
 
+    def test_declared_branch_stated_in_verdict(self):
+        # v0.5.2: the branch the check graded is data in the
+        # verdict, read from the manifest's branch field; a
+        # manifest with no field grades master (the old path).
+        r = self.run_check(branch="imbuement-first-class",
+                           receipt=self.landed_receipt())
+        self.assertEqual(r["plugin"]["branch"],
+                         "imbuement-first-class")
+        self.assertEqual(r["components"][0]["upstream"]["branch"],
+                         "imbuement-first-class")
+        r = self.run_check(receipt=self.landed_receipt())
+        self.assertEqual(r["plugin"]["branch"], "master")
+
+
+class CheckBranchCase(unittest.TestCase):
+    """The ls-remote fallback grades the DECLARED branch
+    (v0.5.2). Fixture remote: master stays at the old commit;
+    the declared branch carries a newer one. An installed
+    checkout on the declared branch, one commit behind, must
+    grade available — grading master would grade current,
+    which is exactly the refusal the founder hit."""
+
+    BRANCH = "imbuement-first-class"
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ryd-check-branch-"))
+        self.state = self.tmp / "state"
+        self.bare = self.tmp / "remote.git"
+        git("init", "-q", "--bare", "-b", "master", str(self.bare))
+        work = self.tmp / "work"
+        git("clone", "-q", str(self.bare), str(work))
+        write(work / "manifest.json",
+              json.dumps({"id": "somacomarchy.removeyourdata",
+                          "version": "0.4.0",
+                          "branch": self.BRANCH}))
+        git("add", "-A", cwd=work)
+        git("commit", "-qm", "v0.4.0 on master", cwd=work)
+        git("push", "-q", "origin", "master", cwd=work)
+        git("checkout", "-qb", self.BRANCH, cwd=work)
+        write(work / "manifest.json",
+              json.dumps({"id": "somacomarchy.removeyourdata",
+                          "version": "0.5.2",
+                          "branch": self.BRANCH}))
+        git("add", "-A", cwd=work)
+        git("commit", "-qm", "v0.5.2 on the branch", cwd=work)
+        git("push", "-q", "origin", self.BRANCH, cwd=work)
+        # Installed copy: a checkout on the declared branch,
+        # reset to the master commit (the newer branch commit
+        # is fetched, so ancestry can be graded).
+        self.plugin = self.tmp / "plugin"
+        git("clone", "-q", str(self.bare), str(self.plugin))
+        git("checkout", "-q", self.BRANCH, cwd=self.plugin)
+        master_head = subprocess.run(
+            ["git", "rev-parse", "master"],
+            cwd=self.plugin, capture_output=True, text=True,
+            check=True).stdout.strip()
+        git("reset", "-q", "--hard", master_head, cwd=self.plugin)
+        write(self.plugin / "bin" / "ryd-update-check",
+              CHECK_SRC.read_text(), 0o755)
+        write(self.plugin / "bin" / "ryd-install",
+              '#!/bin/bash\npin="%s"\n' % PIN)
+        write(self.plugin / "manifest.json",
+              json.dumps({"id": "somacomarchy.removeyourdata",
+                          "version": "0.5.0",
+                          "branch": self.BRANCH}))
+        receipt = (self.state / "omarchy" / "remove-your-data"
+                   / "install-receipt.json")
+        write(receipt, json.dumps(CheckCase.landed_receipt()))
+
+    def test_fallback_grades_the_declared_branch(self):
+        env = dict(os.environ)
+        env["XDG_STATE_HOME"] = str(self.state)
+        # Force the fallback: the raw manifest fetch fails.
+        env["RYD_PLUGIN_RAW_URL"] = "file:///nonexistent-manifest"
+        out = subprocess.run(
+            [str(self.plugin / "bin" / "ryd-update-check")],
+            capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        r = json.loads(out.stdout)
+        self.assertEqual(r["plugin"]["source"], "ls-remote")
+        self.assertEqual(r["plugin"]["branch"], self.BRANCH)
+        self.assertEqual(r["plugin"]["state"], "available",
+                         json.dumps(r["plugin"], indent=2))
+        self.assertTrue(r["plugin"]["updateAvailable"])
+
 
 FAKE_INSTALL = """#!/bin/bash
 # Fixture ryd-install: writes a receipt accounting for every patch
@@ -170,10 +257,12 @@ class ApplyCase(unittest.TestCase):
         git("commit", "-qm", "v0.5.0", cwd=self.plugin)
         git("push", "-q", "origin", "master", cwd=self.plugin)
 
-    def populate(self, plugin, version, patches):
-        write(plugin / "manifest.json",
-              json.dumps({"id": "somacomarchy.removeyourdata",
-                          "version": version}))
+    def populate(self, plugin, version, patches, branch=None):
+        man = {"id": "somacomarchy.removeyourdata",
+               "version": version}
+        if branch:
+            man["branch"] = branch
+        write(plugin / "manifest.json", json.dumps(man))
         write(plugin / "bin" / "ryd-plugin-update",
               APPLY_SRC.read_text(), 0o755)
         write(plugin / "bin" / "ryd-install", FAKE_INSTALL, 0o755)
@@ -238,6 +327,100 @@ class ApplyCase(unittest.TestCase):
         out = self.run_apply()
         v = self.verdict_of(out)
         self.assertTrue(v.startswith("verdict: failed at step fetch"), v)
+
+
+class ApplyBranchCase(unittest.TestCase):
+    """The apply verb on a branch-tracking install (v0.5.2):
+    the manifest declares the branch, the checkout is on it,
+    and the update fast-forwards THAT branch — master, which
+    carries an older line, is never the source. A checkout on
+    an undeclared branch refuses at step check. (Standalone,
+    not an ApplyCase subclass: the inherited master-flow
+    fixtures would fight the branch gate.)"""
+
+    BRANCH = "imbuement-first-class"
+
+    populate = ApplyCase.populate
+
+    def run_apply(self):
+        env = dict(os.environ)
+        env["XDG_STATE_HOME"] = str(self.state)
+        env["PATH"] = "/usr/bin:/bin"
+        out = subprocess.run([str(self.plugin / "bin" / "ryd-plugin-update")],
+                             capture_output=True, text=True, env=env,
+                             timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return out.stdout
+
+    def verdict_of(self, stdout):
+        lines = [l for l in stdout.splitlines() if l.startswith("verdict:")]
+        self.assertEqual(len(lines), 1, stdout)
+        self.assertEqual(stdout.strip().splitlines()[-1], lines[0])
+        return lines[0]
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ryd-apply-branch-"))
+        self.state = self.tmp / "state"
+        self.bare = self.tmp / "remote.git"
+        git("init", "-q", "--bare", "-b", "master", str(self.bare))
+        self.plugin = self.tmp / "plugin"
+        git("clone", "-q", str(self.bare), str(self.plugin))
+        # master carries the old line and never advances.
+        self.populate(self.plugin, version="0.4.0", patches=1,
+                      branch=self.BRANCH)
+        git("add", "-A", cwd=self.plugin)
+        git("commit", "-qm", "v0.4.0 on master", cwd=self.plugin)
+        git("push", "-q", "origin", "master", cwd=self.plugin)
+        # The installed copy lives on the declared branch.
+        git("checkout", "-qb", self.BRANCH, cwd=self.plugin)
+        self.populate(self.plugin, version="0.5.0", patches=1,
+                      branch=self.BRANCH)
+        git("add", "-A", cwd=self.plugin)
+        git("commit", "-qm", "v0.5.0 on the branch",
+            cwd=self.plugin)
+        git("push", "-q", "origin", self.BRANCH, cwd=self.plugin)
+
+    def advance_branch(self, version="0.6.0", patches=2):
+        other = self.tmp / "other"
+        git("clone", "-q", "-b", self.BRANCH, str(self.bare),
+            str(other))
+        self.populate(other, version=version, patches=patches,
+                      branch=self.BRANCH)
+        git("add", "-A", cwd=other)
+        git("commit", "-qm", "v%s on the branch" % version,
+            cwd=other)
+        git("push", "-q", "origin", self.BRANCH, cwd=other)
+
+    def test_declared_branch_update_lands(self):
+        self.advance_branch()
+        out = self.run_apply()
+        v = self.verdict_of(out)
+        self.assertIn("plugin 0.5.0 -> 0.6.0", v)
+        self.assertIn("patches 0/1 -> 2/2", v)
+        branch = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=self.plugin, capture_output=True, text=True,
+            check=True).stdout.strip()
+        self.assertEqual(branch, self.BRANCH)
+
+    def test_undeclared_branch_checkout_refuses(self):
+        self.advance_branch()
+        git("checkout", "-q", "master", cwd=self.plugin)
+        out = self.run_apply()
+        v = self.verdict_of(out)
+        self.assertTrue(
+            v.startswith("verdict: failed at step check"), v)
+        self.assertIn("undeclared branch", v)
+        self.assertIn(self.BRANCH, v)
+        # Nothing moved: still the master line's version, and
+        # the gate fired before any snapshot was taken.
+        man = json.loads(
+            (self.plugin / "manifest.json").read_text())
+        self.assertEqual(man["version"], "0.4.0")
+        backups = (self.state / "omarchy" / "remove-your-data"
+                   / "backups")
+        self.assertFalse(backups.exists()
+                         and any(backups.iterdir()))
 
 
 if __name__ == "__main__":

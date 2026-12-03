@@ -25,6 +25,15 @@
 # The plugin manifest URL can be overridden for testing:
 # RYD_PLUGIN_RAW_URL.
 #
+# Branch (v0.5.2): the imbued build lives on a non-default
+# branch, declared as data in manifest.json's "branch" field.
+# The check grades THAT branch — the raw URL and the ls-remote
+# fallback both name it, and the verdict states it. Before
+# v0.5.2 both hardcoded master (which carries v0.4.0), so the
+# check graded the installed 0.5.x against the wrong branch
+# and could never offer the imbued line's updates. A manifest
+# with no branch field grades master, exactly as before.
+#
 # Usage: ryd-update-check
 
 set -u
@@ -32,7 +41,9 @@ set -u
 plugin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/remove-your-data"
 receipt="$state_dir/install-receipt.json"
-plugin_repo_raw="${RYD_PLUGIN_RAW_URL:-https://raw.githubusercontent.com/SoMaCoSF/omarchy-remove-your-data/master/manifest.json}"
+declared_branch="$(python3 -c "import json;print(json.load(open('$plugin_dir/manifest.json')).get('branch','') or 'master')" 2>/dev/null || echo master)"
+[[ -n $declared_branch ]] || declared_branch="master"
+plugin_repo_raw="${RYD_PLUGIN_RAW_URL:-https://raw.githubusercontent.com/SoMaCoSF/omarchy-remove-your-data/${declared_branch}/manifest.json}"
 
 # classify_versions CURRENT LATEST -> current|available|ahead|unknown
 classify_versions() {
@@ -77,7 +88,7 @@ if [[ -n $plugin_latest ]]; then
   fi
 elif [[ -d $plugin_dir/.git ]] && command -v git >/dev/null 2>&1; then
   local_head="$(git -C "$plugin_dir" rev-parse HEAD 2>/dev/null || echo '')"
-  remote_head="$(git -C "$plugin_dir" ls-remote origin master 2>/dev/null \
+  remote_head="$(git -C "$plugin_dir" ls-remote origin "$declared_branch" 2>/dev/null \
     | awk '{print $1}' || echo '')"
   if [[ -n $local_head && -n $remote_head ]]; then
     plugin_checked="true"
@@ -155,10 +166,12 @@ done
 python3 - "$plugin_current" "$plugin_latest" "$plugin_latest_pin" \
   "$plugin_source" "$plugin_checked" "$plugin_state" "$plugin_reason" \
   "$engine_pin" "$shipped_pin" "$engine_applied" "$engine_dropped" \
-  "$queue_total" "$engine_state" "$engine_reason" "$rollup" <<'PYEOF'
+  "$queue_total" "$engine_state" "$engine_reason" "$rollup" \
+  "$declared_branch" <<'PYEOF'
 import json, sys, datetime
 (pc, pl, ppin, psrc, pchecked, pstate, preason,
- epin, spin, eapp, edrop, qtotal, estate, ereason, rollup) = sys.argv[1:16]
+ epin, spin, eapp, edrop, qtotal, estate, ereason, rollup,
+ branch) = sys.argv[1:17]
 def nullif(v):
     return v if v not in ("", None) else None
 def graded(src):
@@ -168,6 +181,7 @@ out = {
     "pluginId": "somacomarchy.removeyourdata",
     "plugin": {
         "current": nullif(pc), "latest": nullif(pl),
+        "branch": branch,
         "source": nullif(psrc), "checked": pchecked == "true",
         "updateAvailable": pstate == "available",
         "state": pstate, "reason": nullif(preason),
@@ -184,6 +198,7 @@ out = {
         {"name": "plugin",
          "current": {"version": nullif(pc), "pin": None},
          "upstream": {"version": nullif(pl), "pin": nullif(ppin),
+                      "branch": branch,
                       "source": nullif(psrc), "graded": graded(psrc)},
          "checked": pchecked == "true", "state": pstate,
          "reason": nullif(preason)},
