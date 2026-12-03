@@ -45,8 +45,31 @@ the lane reports no capacity the ceiling goes whole. And a
 server refusal after a send surfaces the server's own words
 from its error body — never the bare "HTTP Error 400: Bad
 Request" when the server explained itself.
+
+The Infomarchy record (v0.5.6, completing the surface's
+record — SOM-DOC-11071, record-first correction 2026-12-03):
+the token record is kept by model for the fleet's WHOLE ask
+surface, and this verb is part of that surface. On every
+completed ask, the response's usage block folds into the
+SAME ledger and projection bin/ryd-chat owns (usage-
+ledger.json in the RYD state dir; somacomarchy-ryd.json
+under $XDG_STATE_HOME/omarchy/agents/usage/), keyed by the
+model id this verb already reads from the lane's card for
+its window arithmetic — never a configured guess. The fold
+is ryd-chat's own record_infomarchy_usage, imported from
+the sibling verb (see _record_usage below), so the fold
+semantics — day roll, by-model keys, atomic projection
+rewrite, record-first with no presence gate — are the one
+implementation, not a port that can drift. The receipt
+rides this verb's plain-text output contract as ONE trailing
+line after the answer (see _receipt_line); a lane that
+reports no usage receipts "lane reported no usage" and
+writes nothing, and a failed write receipts its reason —
+neither ever fails the ask.
 """
 
+import importlib.machinery
+import importlib.util
 import json
 import os
 import subprocess
@@ -201,6 +224,59 @@ def http_json(url, payload=None, timeout=10):
         return json.loads(resp.read().decode())
 
 
+_CHAT_MODULE = None
+
+
+def _chat_module():
+    """bin/ryd-chat as a module, loaded lazily by the same
+    SourceFileLoader pattern the tests use. ryd-chat is
+    import-safe (definitions and constants only; its main is
+    __main__-guarded), and its state paths read the
+    environment at call time, so the fold lands in the same
+    state dir this verb's caller sees."""
+    global _CHAT_MODULE
+    if _CHAT_MODULE is None:
+        path = Path(__file__).with_name("ryd-chat")
+        loader = importlib.machinery.SourceFileLoader(
+            "ryd_chat_for_ask", str(path))
+        spec = importlib.util.spec_from_loader(
+            "ryd_chat_for_ask", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        _CHAT_MODULE = module
+    return _CHAT_MODULE
+
+
+def record_usage(model, usage, budget):
+    """Fold one completed ask into ryd-chat's Infomarchy
+    ledger + projection, via ryd-chat's own writer — the
+    fold semantics are that function's, exactly. Returns
+    its receipt dict; never raises into the ask: a load or
+    write failure receipts its reason instead."""
+    try:
+        return _chat_module().record_infomarchy_usage(
+            model, usage, budget)
+    except Exception as exc:
+        return {"written": False,
+                "reason": "write failed: %s" % exc}
+
+
+def receipt_line(receipt):
+    """The receipt as one trailing plain-text line — this
+    verb's output contract is the answer text on stdout
+    (the panel's reply area), so the receipt rides after
+    the answer in words, never as a JSON envelope that
+    would break that contract."""
+    if receipt.get("written"):
+        return ("infomarchy: recorded %d in / %d out for %s (%s)"
+                % (receipt.get("inputTokens") or 0,
+                   receipt.get("outputTokens") or 0,
+                   receipt.get("model") or "?",
+                   receipt.get("file") or ""))
+    return ("infomarchy: not recorded — %s"
+            % (receipt.get("reason") or "unknown reason"))
+
+
 def probe_counts():
     probe = Path(__file__).with_name("ryd-probe")
     try:
@@ -310,6 +386,13 @@ def main(argv):
         "messages": messages,
         "max_tokens": effective,
     }
+    # The budget record in ryd-chat's window_budget shape,
+    # carried into the Infomarchy fold so the projection
+    # states this ask's window pressure beside its totals.
+    budget = {"setting": ASK_MAX_TOKENS, "effective": effective,
+              "capacity": capacity,
+              "promptEstimate": prompt_estimate,
+              "threadEstimate": 0}
     try:
         resp = http_json(f"{base}/v1/chat/completions", payload=body, timeout=TIMEOUT_S)
     except urllib.error.HTTPError as exc:
@@ -320,7 +403,14 @@ def main(argv):
         text = resp["choices"][0]["message"]["content"].strip()
     except Exception as exc:
         return say_fail(f"the model did not answer ({exc}).")
+    # A completed ask: fold the lane's usage into the shared
+    # Infomarchy record BEFORE the answer prints, keyed by
+    # the card's model id read above. The receipt never
+    # fails the ask — it rides as the trailing line.
+    usage = resp.get("usage") if isinstance(resp, dict) else None
+    receipt = record_usage(model, usage, budget)
     print(text)
+    print(receipt_line(receipt))
     return 0
 
 

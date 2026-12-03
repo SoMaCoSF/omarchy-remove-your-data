@@ -2,6 +2,68 @@
 
 This record begins with the QML load-gate build, 2026-12-03; earlier build history lives in the repo's commit log and docs.
 
+## ryd-ask gains the Infomarchy writer — v0.5.6 (2026-12-03)
+
+- **This completes the surface's record.** The v0.5.5
+  record-first sweep found bin/ryd-ask — a real user ask
+  path (one-shot CLI verb, POSTs to /v1/chat/completions)
+  — recording NOTHING: it never read the response's usage
+  block and persisted nothing. The founder's rule is that
+  the token record is kept by model for the fleet's WHOLE
+  ask surface; a user ask that spends tokens invisibly is
+  exactly the defect the record-first correction exists to
+  close. bin/ryd-ask was the last unwritten ask path in
+  bin/ (the v0.5.5 sweep: exactly two POSTers, ryd-chat
+  and ryd-ask); with this build both write.
+- **Mechanism: import, not port.** ryd-ask loads the
+  sibling bin/ryd-chat with the same SourceFileLoader
+  pattern the tests use (lazily, cached) and calls its
+  `record_infomarchy_usage` directly — one implementation
+  of the fold, so the semantics are ryd-chat's exactly by
+  construction: day roll, by-model keys, the shared
+  usage-ledger.json in the RYD state dir, the whole-and-
+  atomic rewrite of $XDG_STATE_HOME/omarchy/agents/usage/
+  somacomarchy-ryd.json, record-first (no presence gate).
+  One surface, one file. The model key is the card id
+  ryd-ask already fetches from GET /v1/models for its
+  window arithmetic — never a configured guess — and the
+  budget dict it passes is ryd-chat's window_budget shape
+  ({setting, effective, capacity, promptEstimate,
+  threadEstimate: 0}), so the projection carries this
+  ask's window pressure beside its totals.
+- **Contention, named.** Sharing the function means
+  sharing its write shape: the projection rewrite is
+  atomic (tmp + os.replace), the ledger fold is a plain
+  read-modify-write. Two ask verbs running in the same
+  instant can interleave the ledger fold and lose one —
+  the same window concurrent ryd-chat invocations already
+  had; no lock was added, because matching ryd-chat's
+  semantics exactly was the requirement and a lock would
+  be a second semantics. In practice the verbs are
+  one-shot, human-paced asks.
+- **The receipt.** ryd-ask's output contract is the
+  answer text on stdout (the panel's reply area), so the
+  receipt rides as ONE trailing plain-text line after the
+  answer — no JSON envelope, the answer unchanged:
+  `infomarchy: recorded <in> in / <out> out for <model>
+  (<projection path>)` on a write, or `infomarchy: not
+  recorded — <reason>` otherwise. A lane that reports no
+  usage receipts "lane reported no usage" and writes
+  nothing; a failed write receipts its reason and never
+  fails the ask.
+- **Fixtures (tests/test_ask.py).** A completed ryd-ask
+  against a usage-reporting stub lane with the tracker
+  absent writes/folds the shared projection with the
+  ask's totals (700 in / 300 out) under the card's model
+  id, ledger folded, receipt on stdout; two ryd-ask calls
+  under two model ids produce both keys with separated
+  totals; a real ryd-chat ask and a ryd-ask ask against
+  the same lane and state home accumulate into the SAME
+  projection (totalPrompts 2, 2,000 tokens, one file in
+  the usage dir); a no-usage lane receipts "lane reported
+  no usage" and writes nothing. Suite: see the ship
+  report (tree + fresh clone of the pushed head).
+
 ## Record-first Infomarchy writer — v0.5.5 (2026-12-03)
 
 - **The correction (founder, 2026-12-03 ~06:41 PT).** The
