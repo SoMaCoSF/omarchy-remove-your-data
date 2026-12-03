@@ -25,7 +25,11 @@ import qs.Commons
 // and sends nothing), bin/ryd-remind for a reminder check,
 // bin/ryd-install / bin/ryd-update for the engine, and
 // bin/ryd-update-check / bin/ryd-plugin-update for the plugin's
-// own contract updates (SOM-DOC-11016).
+// own contract updates (SOM-DOC-11016), and bin/ryd-chat for the
+// thread-aware chat (SOM-DOC-11017): turns assembled by the
+// context adapter bin/ryd-chat-context, settings persisted by
+// bin/ryd-chat-state, engine commands proposed by the model run
+// only on the person's tap.
 // Nothing here fakes a state: when the engine is absent the panel
 // says so and the action buttons disable.
 Item {
@@ -54,6 +58,48 @@ Item {
   readonly property string updatePath: pluginDir + "bin/ryd-update"
   readonly property string updateCheckPath: pluginDir + "bin/ryd-update-check"
   readonly property string pluginUpdatePath: pluginDir + "bin/ryd-plugin-update"
+  readonly property string chatPath: pluginDir + "bin/ryd-chat"
+  readonly property string chatStatePath: pluginDir + "bin/ryd-chat-state"
+
+  // Chat state (SOM-DOC-11017). The thread is bin/ryd-chat's
+  // JSONL store in the plugin state dir, read back through its
+  // `thread` verb; the settings are panel controls persisted by
+  // bin/ryd-chat-state, and bin/ryd-chat reads the persisted
+  // file itself, so what the controls show is what a turn uses.
+  property var chatRecords: []
+  property string chatMode: "ask"
+  property int chatMaxTokens: 8192
+  property int chatHistoryDepth: 8
+  property bool chatSettingsLoaded: false
+  property string chatStateOp: ""
+
+  // The in-flight chat turn: the message lands in the thread
+  // view at once, with a live slot the streamed reply fills
+  // (the conversation panel's pattern).
+  property var pendingChat: null
+  property string liveChatReply: ""
+  property int chatElapsed: 0
+
+  readonly property var chatThreadModel: {
+    var m = root.chatRecords.slice()
+    if (pendingChat) m.push({ id: "", kind: "chat",
+                              mode: root.chatMode,
+                              seed: pendingChat.seed === true,
+                              prompt: pendingChat.prompt,
+                              reply: liveChatReply,
+                              pending: true,
+                              failed: pendingChat.failed === true,
+                              proposal: null, ran: false,
+                              runExit: null, ts: "", surface: "ryd" })
+    return m
+  }
+
+  Timer {
+    interval: 1000
+    repeat: true
+    running: root.pendingChat !== null
+    onTriggered: root.chatElapsed = root.chatElapsed + 1
+  }
 
   // Update contract state (SOM-DOC-11016): the last check result
   // (bin/ryd-update-check JSON) or null, and the apply verb's
@@ -76,6 +122,8 @@ Item {
     window.visible = true
     probe.refresh()
     root.readTimerState()
+    root.refreshThread()
+    root.loadChatSettings()
   }
 
   // Host-initiated close (`shell hide`): flip visibility without
@@ -109,6 +157,105 @@ Item {
     root.notice = "updating the plugin and re-applying the patch queue…"
     pluginUpdateProcess.command = [root.pluginUpdatePath]
     pluginUpdateProcess.running = true
+  }
+
+  // ------------------------------------------------------------
+  // Chat (SOM-DOC-11017).
+
+  function loadChatSettings() {
+    if (chatSettingsLoaded || chatStateProcess.running) return
+    chatStateOp = "get"
+    chatStateProcess.command = [root.chatStatePath, "get"]
+    chatStateProcess.running = true
+  }
+
+  function applyChatSettings(text) {
+    try {
+      var s = JSON.parse(String(text || ""))
+      if (s.chatMode === "ask" || s.chatMode === "drive")
+        root.chatMode = s.chatMode
+      if (s.maxTokens) root.chatMaxTokens = s.maxTokens
+      if (s.historyDepth !== undefined && s.historyDepth !== null)
+        root.chatHistoryDepth = s.historyDepth
+      root.chatSettingsLoaded = true
+    } catch (e) { /* defaults stand; the state verb is the store */ }
+  }
+
+  function saveChatSetting(key, value) {
+    chatStateOp = "set"
+    chatStateProcess.command = [root.chatStatePath, "set", key,
+                                String(value)]
+    chatStateProcess.running = true
+  }
+
+  function setChatMode(mode) {
+    if (root.chatMode === mode) return
+    root.chatMode = mode
+    root.saveChatSetting("chatMode", mode)
+  }
+
+  function refreshThread() {
+    if (chatThreadProcess.running) return
+    chatThreadProcess.command = [root.chatPath, "thread"]
+    chatThreadProcess.running = true
+  }
+
+  function sendChat() {
+    var prompt = chatComposer.text.trim()
+    if (prompt === "" || chatAskProcess.running) return
+    // No pre-block on this panel's probe state: that state is
+    // the dashboard server on 8765, a different server from the
+    // Tessera model server. If the model server is down,
+    // bin/ryd-chat says so honestly into the pending slot.
+    root.pendingChat = { prompt: prompt, failed: false, seed: false }
+    root.liveChatReply = ""
+    root.chatElapsed = 0
+    chatComposer.text = ""
+    chatAskProcess.command = root.chatMode === "drive"
+      ? [root.chatPath, "ask", "--drive", prompt]
+      : [root.chatPath, "ask", prompt]
+    chatAskProcess.running = true
+  }
+
+  function startIntake() {
+    if (chatAskProcess.running) return
+    // Intake is a drive-mode flow (the recap is what tells the
+    // model where the roster stands); the control switches the
+    // mode rather than seeding into the wrong context.
+    if (root.chatMode !== "drive") root.setChatMode("drive")
+    root.pendingChat = { prompt: "intake — engine SKILL.md §1",
+                         failed: false, seed: true }
+    root.liveChatReply = ""
+    root.chatElapsed = 0
+    chatAskProcess.command = [root.chatPath, "seed-intake"]
+    chatAskProcess.running = true
+  }
+
+  function runProposal(recordId) {
+    if (!recordId || chatRunProcess.running) return
+    chatRunProcess.command = [root.chatPath, "run", recordId]
+    chatRunProcess.running = true
+  }
+
+  // One JSON-lines event from bin/ryd-chat: meta, delta, done,
+  // error — the conversation harness's event contract.
+  function onChatEvent(line) {
+    var ev = null
+    try { ev = JSON.parse(String(line || "")) } catch (e) { ev = null }
+    if (!ev || !ev.event) return
+    if (ev.event === "delta") {
+      root.liveChatReply = root.liveChatReply + String(ev.text || "")
+    } else if (ev.event === "done") {
+      root.liveChatReply = String(ev.reply || root.liveChatReply)
+      root.pendingChat = null
+      root.refreshThread()
+    } else if (ev.event === "error") {
+      // The failure stays in the slot the reply would have
+      // filled — visible, not silent; the thread file holds
+      // nothing for a failed turn.
+      root.liveChatReply = String(ev.message || "the chat failed")
+      if (root.pendingChat) root.pendingChat.failed = true
+    }
   }
 
   // Open the dashboard: prefer bin/ryd-dashboard-open when the
@@ -216,6 +363,66 @@ Item {
   }
 
   Process {
+    id: chatAskProcess
+    running: false
+    stdout: SplitParser {
+      onRead: function (line) { root.onChatEvent(line) }
+    }
+    onRunningChanged: {
+      // A process that ends without a done/error event (killed,
+      // crashed) must not leave a forever-pending slot.
+      if (!running && root.pendingChat && !root.pendingChat.failed
+          && root.liveChatReply === "") {
+        root.liveChatReply = "the chat ended without an answer — see the Tessera panel's serve log"
+        root.pendingChat.failed = true
+      }
+    }
+  }
+
+  Process {
+    id: chatThreadProcess
+    running: false
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: function (text) {
+        try {
+          var parsed = JSON.parse(String(text || ""))
+          root.chatRecords = parsed.records || []
+        } catch (e) { /* keep the last good thread */ }
+      }
+    }
+  }
+
+  Process {
+    id: chatStateProcess
+    running: false
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: function (text) {
+        if (root.chatStateOp === "get") root.applyChatSettings(text)
+        root.chatStateOp = ""
+      }
+    }
+  }
+
+  Process {
+    id: chatRunProcess
+    running: false
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: function (text) {
+        try {
+          var result = JSON.parse(String(text || ""))
+          if (result && result.ok === false && result.reason)
+            root.notice = "proposal not run: " + result.reason
+        } catch (e) { /* the thread reload below is the record */ }
+        root.refreshThread()
+        probe.refresh()
+      }
+    }
+  }
+
+  Process {
     id: remindProcess
     running: false
     stdout: StdioCollector {
@@ -292,6 +499,7 @@ Item {
             || engineProcess.running || nextProcess.running
             || askProcess.running || remindProcess.running
             || updateCheckProcess.running || pluginUpdateProcess.running
+            || chatAskProcess.running || chatRunProcess.running
           onLiveChanged: requestPaint()
 
           RotationAnimator on rotation {
@@ -545,6 +753,294 @@ Item {
               font.pixelSize: Style.font.caption
               wrapMode: Text.Wrap
             }
+          }
+        }
+      }
+
+      GroupBox {
+        Layout.fillWidth: true
+        title: "Chat with Tessera"
+        visible: probe.state !== "missing"
+
+        ColumnLayout {
+          anchors.fill: parent
+          spacing: Style.space(8)
+
+          // Mode is a panel control, persisted by
+          // bin/ryd-chat-state. Ask keeps ryd-ask's counts-only
+          // guarantee (the context adapter never reads the
+          // thread in that mode); Drive adds the engine recap
+          // and the thread's recent exchanges.
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Style.space(8)
+
+            Button {
+              text: "Ask — counts only"
+              checkable: true
+              checked: root.chatMode === "ask"
+              onClicked: root.setChatMode("ask")
+            }
+
+            Button {
+              text: "Drive — recap + thread"
+              checkable: true
+              checked: root.chatMode === "drive"
+              onClicked: root.setChatMode("drive")
+            }
+
+            Button {
+              text: chatAskProcess.running ? "Working…" : "Start intake"
+              enabled: probe.installed && !chatAskProcess.running
+              onClicked: root.startIntake()
+            }
+          }
+
+          Text {
+            Layout.fillWidth: true
+            text: "Intake is a conversation: the local model asks one question at a time, in the engine's section 1 order. Start intake seeds it; you answer here, and each roster write arrives as a proposed command below — nothing is written until you tap Run."
+            color: Qt.darker(Color.foreground, 1.5)
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.Wrap
+          }
+
+          ListView {
+            id: chatView
+            Layout.fillWidth: true
+            Layout.preferredHeight: 300
+            clip: true
+            spacing: Style.space(10)
+            model: root.chatThreadModel
+            onCountChanged: positionViewAtEnd()
+
+            delegate: ColumnLayout {
+              width: ListView.view.width
+              spacing: Style.space(2)
+
+              // System notes: intake markers and command runs.
+              Text {
+                Layout.fillWidth: true
+                visible: modelData.kind === "note"
+                text: String(modelData.text || "")
+                color: Qt.darker(Color.foreground, 1.4)
+                font.pixelSize: Style.font.caption
+                wrapMode: Text.Wrap
+              }
+
+              Text {
+                Layout.fillWidth: true
+                visible: modelData.kind === "chat"
+                text: "you — " + (modelData.seed
+                  ? "intake instructions → local model"
+                  : String(modelData.prompt || ""))
+                color: modelData.pending ? "#C9A227" : Color.accent
+                font.pixelSize: Style.font.body
+                wrapMode: Text.Wrap
+              }
+
+              Text {
+                Layout.fillWidth: true
+                visible: modelData.kind === "chat" && !modelData.pending
+                         && !!modelData.ts
+                text: String(modelData.ts || "").substring(11, 16)
+                  + "  ·  " + String(modelData.mode || "")
+                color: Qt.darker(Color.foreground, 1.6)
+                font.pixelSize: Style.font.caption
+              }
+
+              TextEdit {
+                Layout.fillWidth: true
+                visible: modelData.kind === "chat"
+                text: modelData.pending && String(modelData.reply || "") === ""
+                  ? "asking… " + root.chatElapsed + "s — generation is the slow part on CPU; the hex is gold while it works"
+                  : String(modelData.reply || "")
+                readOnly: true
+                selectByMouse: true
+                color: modelData.failed
+                  ? "#c0392b"
+                  : modelData.pending
+                    ? Qt.darker(Color.foreground, 1.2)
+                    : Color.foreground
+                font.pixelSize: Style.font.body
+                wrapMode: TextEdit.Wrap
+              }
+
+              // The typed proposal slot: {kind: engine-command,
+              // text, runVerb, runnable}. Rendered only from the
+              // slot — the panel never parses reply text itself.
+              Rectangle {
+                Layout.fillWidth: true
+                visible: modelData.kind === "chat" && !!modelData.proposal
+                color: "transparent"
+                border.color: Qt.darker(Color.foreground, 1.8)
+                radius: Style.cornerRadius
+                implicitHeight: proposalCol.implicitHeight + 12
+
+                ColumnLayout {
+                  id: proposalCol
+                  anchors.fill: parent
+                  anchors.margins: 6
+                  spacing: Style.space(4)
+
+                  Text {
+                    Layout.fillWidth: true
+                    text: modelData.proposal
+                      ? String(modelData.proposal.text || "") : ""
+                    color: Color.foreground
+                    font.family: "monospace"
+                    font.pixelSize: Style.font.caption
+                    wrapMode: Text.Wrap
+                  }
+
+                  RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Style.space(8)
+                    visible: !!modelData.proposal
+                             && !modelData.ran
+
+                    Button {
+                      text: chatRunProcess.running ? "Running…" : "Run"
+                      visible: !!modelData.proposal
+                               && modelData.proposal.runnable === true
+                      enabled: !chatRunProcess.running
+                      onClicked: root.runProposal(modelData.id)
+                    }
+
+                    Text {
+                      Layout.fillWidth: true
+                      visible: !!modelData.proposal
+                               && modelData.proposal.runnable !== true
+                      text: "not a runnable engine command — shown as text only"
+                      color: Qt.darker(Color.foreground, 1.5)
+                      font.pixelSize: Style.font.caption
+                      wrapMode: Text.Wrap
+                    }
+                  }
+
+                  Text {
+                    Layout.fillWidth: true
+                    visible: !!modelData.ran
+                    text: "ran — exit " + String(modelData.runExit)
+                    color: Qt.darker(Color.foreground, 1.5)
+                    font.pixelSize: Style.font.caption
+                  }
+                }
+              }
+            }
+
+            Text {
+              anchors.centerIn: parent
+              visible: chatView.count === 0
+              text: "No chat yet — ask below, or start an intake."
+              color: Qt.darker(Color.foreground, 1.5)
+              font.pixelSize: Style.font.body
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Style.space(8)
+
+            // Composer: Enter sends, Shift+Enter newline.
+            TextArea {
+              id: chatComposer
+              Layout.fillWidth: true
+              Layout.preferredHeight: 56
+              placeholderText: "message the local model… (Enter sends, Shift+Enter newline)"
+              wrapMode: TextArea.Wrap
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+              background: Rectangle {
+                color: Color.popups.background
+                radius: Style.cornerRadius
+                border.color: Qt.darker(Color.foreground, 1.8)
+              }
+              Keys.onPressed: function (event) {
+                if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                    && !(event.modifiers & Qt.ShiftModifier)) {
+                  event.accepted = true
+                  root.sendChat()
+                }
+              }
+            }
+
+            Button {
+              text: chatAskProcess.running ? "…" : "Send"
+              enabled: !chatAskProcess.running
+              onClicked: root.sendChat()
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Style.space(8)
+
+            Text {
+              text: "Max tokens"
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+              Layout.preferredWidth: 110
+            }
+
+            SpinBox {
+              from: 256
+              to: 32768
+              stepSize: 256
+              editable: true
+              value: root.chatMaxTokens
+              onValueModified: {
+                root.chatMaxTokens = value
+                root.saveChatSetting("maxTokens", value)
+              }
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: "generation budget per turn — reasoning spends from the same budget"
+              color: Qt.darker(Color.foreground, 1.5)
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.Wrap
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Style.space(8)
+
+            Text {
+              text: "History depth"
+              color: Color.foreground
+              font.pixelSize: Style.font.body
+              Layout.preferredWidth: 110
+            }
+
+            SpinBox {
+              from: 0
+              to: 50
+              stepSize: 1
+              editable: true
+              value: root.chatHistoryDepth
+              onValueModified: {
+                root.chatHistoryDepth = value
+                root.saveChatSetting("historyDepth", value)
+              }
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: "prior exchanges the model sees in Drive mode (Ask mode never sends history)"
+              color: Qt.darker(Color.foreground, 1.5)
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.Wrap
+            }
+          }
+
+          Text {
+            Layout.fillWidth: true
+            text: "Ask mode sends counts only — no names, no brokers, no identifiers enter the model's context. Drive mode adds the engine's recap (local data, local model, loopback only). Commands the model proposes run only on your tap. Nothing is ever sent from here."
+            color: Qt.darker(Color.foreground, 1.5)
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.Wrap
           }
         }
       }

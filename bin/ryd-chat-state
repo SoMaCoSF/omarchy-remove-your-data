@@ -1,0 +1,106 @@
+#!/bin/bash
+# Ghost Catalog: SOM-DOC-11017 | somacomarchy.removeyourdata | SoMaCoSF
+# somacomarchy.removeyourdata chat UI state: the panel chat's own
+# settings, persisted in the plugin's state dir across summons.
+#
+# Panel-editing law (founder, 2026-12-02): every setting lives
+# behind a panel control; this script is the panel's own write
+# path, never a hand edit. Settings:
+#   maxTokens    int 256..32768, default 8192 — generation budget
+#                per chat turn (Qwen3 reasoning draws from the
+#                same budget).
+#   historyDepth int 0..50, default 8 — prior exchanges sent with
+#                each DRIVE turn so the model sees the thread.
+#                Ask turns never send history (counts only).
+#   chatMode     "ask" | "drive", default "ask" — the chat's
+#                context mode: ask = counts only, drive = the
+#                engine's recap added (bin/ryd-chat).
+#   expanded     bool, default false — the window's big shape.
+#
+# Corrupt-file discipline: a state file that does not parse is
+# reported on stderr and PRESERVED (renamed aside), never silently
+# wiped; the panel then starts from defaults.
+#
+# Usage:
+#   ryd-chat-state get
+#   ryd-chat-state set <key> <value>
+
+state_dir="${RYD_CHAT_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/remove-your-data}"
+state_file="$state_dir/ui-state.json"
+
+defaults='{"maxTokens": 8192, "historyDepth": 8, "chatMode": "ask", "expanded": false}'
+
+if ! command -v jq >/dev/null 2>&1; then
+  echo "ryd-chat-state: jq not found on PATH" >&2
+  exit 2
+fi
+
+mkdir -p "$state_dir"
+
+# Merge order: defaults under the stored file, so a stored file
+# from an older version still yields every key.
+merged() {
+  if [[ -f $state_file ]] && jq -e '.' "$state_file" >/dev/null 2>&1; then
+    jq -cn --argjson d "$defaults" --slurpfile s "$state_file" \
+      '$d + ($s[0] // {})'
+  else
+    printf '%s\n' "$defaults"
+  fi
+}
+
+case "${1:-}" in
+  get)
+    merged
+    exit 0
+    ;;
+  set)
+    key="${2:-}"
+    value="${3:-}"
+    if [[ -z $key ]]; then
+      echo "usage: ryd-chat-state set <key> <value>" >&2
+      exit 2
+    fi
+    if [[ -f $state_file ]] && ! jq -e '.' "$state_file" >/dev/null 2>&1; then
+      aside="$state_file.corrupt-$(date +%s)"
+      mv "$state_file" "$aside"
+      echo "ryd-chat-state: existing state did not parse; preserved at $aside" >&2
+    fi
+    case "$key" in
+      maxTokens)
+        [[ $value =~ ^[0-9]+$ ]] || { echo "ryd-chat-state: maxTokens must be an integer" >&2; exit 2; }
+        if (( value < 256 )); then value=256; fi
+        if (( value > 32768 )); then value=32768; fi
+        jqarg=(--argjson v "$value")
+        ;;
+      historyDepth)
+        [[ $value =~ ^[0-9]+$ ]] || { echo "ryd-chat-state: historyDepth must be an integer" >&2; exit 2; }
+        if (( value > 50 )); then value=50; fi
+        jqarg=(--argjson v "$value")
+        ;;
+      chatMode)
+        [[ $value == "ask" || $value == "drive" ]] \
+          || { echo "ryd-chat-state: chatMode must be ask or drive" >&2; exit 2; }
+        jqarg=(--arg v "$value")
+        ;;
+      expanded)
+        [[ $value == "true" || $value == "false" ]] \
+          || { echo "ryd-chat-state: expanded must be true or false" >&2; exit 2; }
+        jqarg=(--argjson v "$value")
+        ;;
+      *)
+        echo "ryd-chat-state: unknown key '$key' (maxTokens | historyDepth | chatMode | expanded)" >&2
+        exit 2
+        ;;
+    esac
+    current="$(merged)"
+    tmp="$(mktemp)"
+    printf '%s' "$current" | jq --arg k "$key" "${jqarg[@]}" \
+      '. + {($k): $v}' > "$tmp"
+    mv "$tmp" "$state_file"
+    exit 0
+    ;;
+  *)
+    echo "usage: ryd-chat-state get | set <key> <value>" >&2
+    exit 2
+    ;;
+esac

@@ -80,6 +80,35 @@ commands, inside the workspace.
   model's answer, and every send or filing stays the person's act.
   The model is the Tessera plugin's local server; if it is not
   serving, ryd-ask says so and stops.
+- **ryd-chat ask [--drive] <message> / seed-intake / thread / run
+  <id>** (SOM-DOC-11017): the thread-aware form of ryd-ask, for the
+  work that is inherently a conversation — intake above all (the
+  engine's section 1 is one question per turn). It streams the
+  local model's reply as JSON-lines events and appends each
+  exchange to the thread file in the plugin state dir
+  (chat-thread.jsonl, mode 0600, records keyed surface "ryd").
+  Modes preserve ryd-ask's guarantees exactly: ask is counts-only
+  and sends no history, ever; drive adds the recap and the recent
+  thread. A drive reply may propose one engine command; it renders
+  in the panel as a typed proposal and runs only when the person
+  taps Run (`ryd-chat run <record-id>`), once, after validation
+  (the installed engine's ryd.py, this workspace, no shell
+  metacharacters); its output returns into the thread as a system
+  note. seed-intake starts an intake: the model conducts section 1
+  turn by turn and each roster write lands as a proposal.
+  ryd-chat sends nothing, ever — the one law holds here too.
+- **ryd-chat-context <ask|drive> [--history N]**: the context
+  adapter behind ryd-chat — given a mode, it emits the context
+  block ({system, context, history}) the turn is composed from.
+  In ask mode it never opens the thread file; that is the
+  counts-only guarantee, structural rather than filtered. This is
+  the separable seam of the estate's shared chat pattern
+  (SOM-DOC-11018); other plugins supply their own adapters.
+- **ryd-chat-state get / set <key> <value>**: the chat panel's
+  settings store (maxTokens, historyDepth, chatMode, expanded),
+  persisted in the plugin state dir. Panel controls write through
+  it; ryd-chat reads it. A corrupt state file is preserved aside,
+  never wiped.
 - **ryd-remind**: runs the queue read and applies the engine's
   notify rule: it speaks only when needs-you or overdue is non-zero.
   This is the scheduled-act bin. Silence from it is a success state,

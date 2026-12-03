@@ -1,0 +1,694 @@
+#!/usr/bin/env python3
+# Ghost Catalog: SOM-DOC-11017 | somacomarchy.removeyourdata | SoMaCoSF
+"""somacomarchy.removeyourdata chat: a thread-aware conversation
+with the local Tessera model, inside the Remove Your Data panel.
+
+Why this exists: bin/ryd-ask is one-shot — one question, one
+answer, no thread. The campaign's central job, intake (the
+engine's SKILL.md section 1), is a multi-turn 1:1 conversation:
+exactly one question per turn, nine required items in order, then
+aliases, prior addresses, family. A one-shot box cannot hold an
+intake, so the chat lives here, beside the engine verbs — the
+write-tap loop (propose -> the person's tap -> run -> system note)
+has to sit next to the engine it drives.
+
+Usage:
+  ryd-chat ask [--drive] [--port N] <message...>
+  ryd-chat seed-intake [--port N]
+  ryd-chat thread
+  ryd-chat run <record-id>
+
+The seams (founder steering, 2026-12-02): this chat is
+instance #1 of the estate's shared native chat pattern — a
+chat surface over per-plugin CONTEXT ADAPTERS and typed
+PROPOSAL VOCABULARIES (the contract is SOM-DOC-11018).
+
+  - Context adapter: bin/ryd-chat-context. Given a mode and
+    the thread, it emits the context block ({system, context,
+    history}). This verb never assembles campaign context
+    itself. The RYD adapter's two settings are the plugin's
+    two modes, and they preserve bin/ryd-ask's guarantees
+    EXACTLY:
+
+    - Ask mode (default): the model context is the system
+      prompt, the probe's counts, and the person's current
+      message — the exact one-shot assembly ryd-ask makes. NO
+      thread history is sent, ever, even mid-conversation: a
+      prior turn's words (the person's or the model's) cannot
+      carry a name, a broker, or an identifier into a
+      counts-only context, because the adapter does not read
+      the thread in this mode.
+    - Drive mode: the engine's own recap (local data) is
+      added and the recent thread rides along as history —
+      the local-agent seat, loopback only, exactly
+      ryd-ask --drive's posture plus the thread.
+
+  - Proposal vocabulary: a proposal is a typed slot —
+    {"kind": "engine-command", "text": <the command line>,
+     "runVerb": "ryd-chat run", "runnable": <bool>} — never a
+    bare string smeared through the panel. A drive-mode reply
+    proposes at most ONE (the first command-shaped line; the
+    rest stays text). The panel renders the slot with a Run
+    control bound to its runVerb. Running is the person's
+    tap, one command per tap, and only after validation: the
+    command must tokenize cleanly (no shell metacharacters),
+    invoke the installed engine's ryd.py with python3, and
+    name this plugin's workspace in --workspace. Anything
+    else is shown as text, never run. A run's output returns
+    into the thread as a system note (command + exit + first
+    lines — no identifier echo beyond what the command itself
+    contained).
+
+  - Thread: an append-only JSONL file in the plugin state
+    dir (~/.local/state/omarchy/remove-your-data/
+    chat-thread.jsonl, mode 0600), records in the
+    conversation harness's envelope ({id, idStatus, ts,
+    kind, summary, body}), read per-line tolerant — one
+    corrupt line never blanks the thread. Records are keyed
+    by surface ("ryd", in body.surface) from the start, so
+    surface-keyed threads in imbuuid-mem slot in later
+    without a format break. The file never leaves this
+    machine; summaries carry no content.
+
+Nothing is ever sent by this verb or by the panel. Ask and
+drive execute nothing; run executes one validated engine
+command the person tapped. Sends and filings are the person's
+acts, always.
+
+Output for ask / seed-intake: one JSON object per line on
+stdout, flushed as it happens (the conversation panel's event
+shape):
+  {"event": "meta",  "model": "<id>", "mode": "ask"|"drive"}
+  {"event": "delta", "text": "<reply text chunk>"}
+  {"event": "done",  "reply": "...", "finish": "...",
+   "usage": {...}|null, "proposal": {...}|null}
+  {"event": "error", "message": "<the real reason>"}
+thread prints one JSON object: {"records": [...]}.
+run prints one JSON object: {"ok": bool, ...}.
+Exit code is 0 for every handled outcome; 2 is usage error.
+"""
+
+import http.client
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+# The system prompt and the mode contexts live in the context
+# adapter (bin/ryd-chat-context) — this verb never assembles
+# campaign context itself. What remains here is the intake
+# seed: the plugin-authored first turn of an intake, worded
+# from the engine's SKILL.md section 1.
+
+INTAKE_INSTRUCTION = """Begin the intake for the primary person, 1:1, exactly as the engine's playbook (SKILL section 1) prescribes. Ask exactly one question now, then stop and wait for the answer. The required items, in this order: (1) legal name; (2) where they live — country, and state/province for US/Canada/Australia; (3) current city and postal code, street only if they want address matching; (4) phones that show on listings, or "none"; (5) a mailbox they can open, for verify/OTP mail; (6) cadence — default 7 days if they skip; (7) anonymity: dedicated, personal, or max; (8) tools this host already has; (9) sites to keep (keep_host / keep_url), or "defaults". After the nine, still one question at a time: aliases, prior addresses, extra phones, family. Whenever an answer gives you a roster write, end that reply with exactly one proposed engine command on its own line in a fenced block — python3 scripts/ryd.py add-person or add-ident with --workspace "$WORKSPACE" and the values from the answer — and nothing after the block. Propose at most one command per reply; the person runs it with a tap and its result returns as a system note. Never claim a write happened until a system note confirms it. If they live in California, finish all nine items first; DROP comes after intake, not during it. Ask the first question now."""
+
+INTAKE_NOTE = ("Intake started. The local model asks one question "
+               "at a time, in the engine's section 1 order; answer "
+               "here. Each roster write arrives as a proposed "
+               "command — nothing is written until you tap Run.")
+
+DEFAULTS = {"maxTokens": 8192, "historyDepth": 8}
+MAX_TOKENS_FLOOR, MAX_TOKENS_CEIL = 256, 32768
+HISTORY_FLOOR, HISTORY_CEIL = 0, 50
+HTTP_TIMEOUT = 5
+ASK_TIMEOUT = 600
+RUN_TIMEOUT = 180
+
+
+# ----------------------------------------------------------------
+# Paths (read from the environment at call time, like the
+# conversation harness, so tests can isolate state).
+
+def state_home():
+    return Path(os.environ.get("XDG_STATE_HOME",
+                               Path.home() / ".local" / "state"))
+
+
+def ryd_state():
+    return state_home() / "omarchy" / "remove-your-data"
+
+
+def tessera_state():
+    return state_home() / "omarchy" / "tessera"
+
+
+def workspace():
+    return ryd_state() / "workspace"
+
+
+def engine_ryd():
+    return ryd_state() / "engine" / "scripts" / "ryd.py"
+
+
+def thread_file():
+    return ryd_state() / "chat-thread.jsonl"
+
+
+def ui_state_file():
+    base = os.environ.get("RYD_CHAT_STATE_DIR")
+    return (Path(base) if base else ryd_state()) / "ui-state.json"
+
+
+def clamp(value, floor, ceil):
+    return max(floor, min(ceil, value))
+
+
+def load_settings():
+    """Panel settings with defaults; an unreadable or corrupt
+    state file yields defaults, never a crash."""
+    settings = dict(DEFAULTS)
+    try:
+        raw = json.loads(ui_state_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return settings
+    if not isinstance(raw, dict):
+        return settings
+    if isinstance(raw.get("maxTokens"), int):
+        settings["maxTokens"] = clamp(raw["maxTokens"],
+                                      MAX_TOKENS_FLOOR, MAX_TOKENS_CEIL)
+    if isinstance(raw.get("historyDepth"), int):
+        settings["historyDepth"] = clamp(raw["historyDepth"],
+                                         HISTORY_FLOOR, HISTORY_CEIL)
+    return settings
+
+
+# ----------------------------------------------------------------
+# Thread records (append-only, per-line tolerant).
+
+def mint_id():
+    """A PROVISIONAL IMBUUID-shaped id (version nibble 8), minted
+    locally from os.urandom — the conversation harness's posture:
+    it keys this local log only and claims no substrate
+    authority."""
+    raw = bytearray(os.urandom(16))
+    raw[6] = (raw[6] & 0x0F) | 0x80
+    raw[8] = (raw[8] & 0x3F) | 0x80
+    hexed = raw.hex()
+    return "%s-%s-%s-%s-%s" % (hexed[0:8], hexed[8:12], hexed[12:16],
+                               hexed[16:20], hexed[20:32])
+
+
+def append_record(kind, summary, body):
+    record = {
+        "id": mint_id(),
+        "idStatus": "PROVISIONAL",
+        "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "kind": kind,
+        "summary": summary,
+        "body": body,
+    }
+    path = thread_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    try:
+        os.write(fd, (json.dumps(record, ensure_ascii=False) + "\n")
+                 .encode("utf-8"))
+    finally:
+        os.close(fd)
+    return record
+
+
+def read_records():
+    """All thread records, oldest first, per-line tolerant: a
+    line that does not parse is skipped, never fatal."""
+    records = []
+    try:
+        lines = thread_file().read_text(encoding="utf-8",
+                                        errors="replace").splitlines()
+    except OSError:
+        return records
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict) and record.get("kind") in ("chat", "note"):
+            records.append(record)
+    return records
+
+
+def thread_items(records):
+    """Flatten records for the panel: one item per record, with
+    each proposal's run state resolved from the note records."""
+    ran = {}
+    for record in records:
+        body = record.get("body") or {}
+        if record.get("kind") == "note" and body.get("ranFor"):
+            ran[body["ranFor"]] = body.get("exit")
+    items = []
+    for record in records:
+        body = record.get("body") or {}
+        if record.get("kind") == "note":
+            items.append({
+                "id": record.get("id"), "ts": record.get("ts"),
+                "kind": "note",
+                "surface": body.get("surface") or "ryd",
+                "text": body.get("text") or "",
+            })
+            continue
+        proposal = body.get("proposal")
+        items.append({
+            "id": record.get("id"), "ts": record.get("ts"),
+            "kind": "chat", "mode": body.get("mode") or "ask",
+            "surface": body.get("surface") or "ryd",
+            "seed": bool(body.get("seed")),
+            "prompt": body.get("prompt") or "",
+            "reply": body.get("reply") or "",
+            "proposal": proposal,
+            "ran": record.get("id") in ran,
+            "runExit": ran.get(record.get("id")),
+        })
+    return items
+
+
+# ----------------------------------------------------------------
+# Proposals: extract at most one, validate before it can run.
+
+COMMAND_HINT = re.compile(r"^python3?\s+\S*ryd\.py(\s|$)")
+SHELL_MARKS = ("`", "$(", ";", "|", ">", "<", "&&", "\n")
+
+
+def extract_proposal(reply):
+    """The first command-shaped line in a drive reply, as a
+    typed proposal slot, or None. A command-shaped line
+    invokes ryd.py under python3 (the engine's documented
+    shape); anything else stays text. At most one proposal
+    is ever extracted — a reply proposing more keeps the
+    rest as text. The slot is the pattern's proposal
+    vocabulary: {"kind": "engine-command", "text": <line>,
+    "runVerb": "ryd-chat run", "runnable": <validated>}."""
+    if not reply:
+        return None
+    for raw in reply.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("```"):
+            continue
+        if COMMAND_HINT.match(line):
+            argv = validate_command(line)
+            return {"kind": "engine-command", "text": line,
+                    "runVerb": "ryd-chat run",
+                    "runnable": argv is not None}
+    return None
+
+
+def validate_command(command):
+    """Normalize a proposed command to an argv, or None when it
+    is not a runnable engine command. Runnable means: no shell
+    metacharacters, clean shlex tokenization, python3 invoking
+    the installed engine's ryd.py, and --workspace naming this
+    plugin's workspace. $WORKSPACE is substituted; nothing else
+    is rewritten."""
+    if any(mark in command for mark in SHELL_MARKS):
+        return None
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return None
+    if len(tokens) < 3:
+        return None
+    ws = str(workspace())
+    engine = str(engine_ryd())
+    argv = []
+    for token in tokens:
+        if token in ("$WORKSPACE", "${WORKSPACE}"):
+            token = ws
+        elif token.startswith("--workspace="):
+            value = token.split("=", 1)[1]
+            if value in ("$WORKSPACE", "${WORKSPACE}"):
+                token = "--workspace=" + ws
+        elif token == "ryd.py" or token.endswith("/ryd.py"):
+            token = engine
+        argv.append(token)
+    if os.path.basename(argv[0]) not in ("python3", "python"):
+        return None
+    if argv[1] != engine:
+        return None
+    named = None
+    for i, token in enumerate(argv):
+        if token == "--workspace" and i + 1 < len(argv):
+            named = argv[i + 1]
+        elif token.startswith("--workspace="):
+            named = token.split("=", 1)[1]
+    if named != ws:
+        return None
+    return argv
+
+
+# ----------------------------------------------------------------
+# Serving contract (the same one bin/ryd-ask uses): the port
+# file in the tessera state dir, the model from GET /v1/models,
+# POST /v1/chat/completions — streamed, with one whole retry.
+
+def emit(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def find_port(arg_port):
+    if arg_port:
+        return arg_port
+    try:
+        return int((tessera_state() / "port").read_text().strip())
+    except Exception:
+        return None
+
+
+def fetch_model(port):
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/v1/models")
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        cards = data.get("data") or []
+        if cards and isinstance(cards[0], dict) and cards[0].get("id"):
+            return str(cards[0]["id"])
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def fetch_context(mode, history_depth):
+    """Ask the context adapter (bin/ryd-chat-context) for this
+    turn's context block: {"ok": true, "system", "context",
+    "history"} or {"ok": false, "error"}. This verb assembles
+    no campaign context of its own — the adapter is the seam
+    (SOM-DOC-11018 names it)."""
+    adapter = os.environ.get("RYD_CHAT_CONTEXT") or str(
+        Path(__file__).with_name("ryd-chat-context"))
+    try:
+        out = subprocess.run(
+            [adapter, mode, "--history", str(history_depth)],
+            capture_output=True, text=True, timeout=90)
+        result = json.loads(out.stdout)
+    except Exception:
+        return {"ok": False,
+                "error": "the context adapter did not answer."}
+    if not isinstance(result, dict) or "ok" not in result:
+        return {"ok": False,
+                "error": "the context adapter did not answer."}
+    return result
+
+
+def parse_sse(lines):
+    """Yield (content, reasoning, finish, usage) per SSE chunk.
+    Tolerant: blank lines, comments and unparseable payloads are
+    skipped (the conversation harness's parser, same contract)."""
+    for line in lines:
+        line = line.strip()
+        if not line.startswith("data:"):
+            continue
+        payload = line[len("data:"):].strip()
+        if payload == "[DONE]":
+            return
+        try:
+            chunk = json.loads(payload)
+        except ValueError:
+            continue
+        if not isinstance(chunk, dict):
+            continue
+        usage = chunk.get("usage")
+        choices = chunk.get("choices") or []
+        if not choices:
+            if usage:
+                yield "", "", None, usage
+            continue
+        choice = choices[0] if isinstance(choices[0], dict) else {}
+        delta = choice.get("delta") or choice.get("message") or {}
+        yield (delta.get("content") or "",
+               delta.get("reasoning_content") or "",
+               choice.get("finish_reason"), usage)
+
+
+class _StreamRefused(Exception):
+    pass
+
+
+def ask_streaming(port, model, messages, max_tokens):
+    body = json.dumps({
+        "model": model, "messages": messages,
+        "max_tokens": max_tokens, "stream": True,
+        "stream_options": {"include_usage": True},
+    }).encode("utf-8")
+    conn = http.client.HTTPConnection("127.0.0.1", port,
+                                      timeout=ASK_TIMEOUT)
+    try:
+        conn.request("POST", "/v1/chat/completions", body=body,
+                     headers={"Content-Type": "application/json"})
+        resp = conn.getresponse()
+        if resp.status != 200:
+            resp.read()
+            raise _StreamRefused("server answered HTTP %d" % resp.status)
+        content_parts, reasoning_parts = [], []
+        finish = usage = None
+
+        def lines():
+            while True:
+                raw = resp.readline()
+                if not raw:
+                    return
+                yield raw.decode("utf-8", "replace")
+
+        for content, reasoning, fin, use in parse_sse(lines()):
+            if content:
+                content_parts.append(content)
+                emit({"event": "delta", "text": content})
+            if reasoning:
+                reasoning_parts.append(reasoning)
+            if fin:
+                finish = fin
+            if use:
+                usage = use
+        reply = "".join(content_parts)
+        if not reply and reasoning_parts:
+            reply = "".join(reasoning_parts)
+            emit({"event": "delta", "text": reply})
+        return reply, finish, usage
+    finally:
+        conn.close()
+
+
+def ask_whole(port, model, messages, max_tokens):
+    body = json.dumps({
+        "model": model, "messages": messages,
+        "max_tokens": max_tokens,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/v1/chat/completions",
+        data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=ASK_TIMEOUT) as resp:
+        payload = json.loads(resp.read().decode("utf-8", "replace"))
+    choices = payload.get("choices") or []
+    choice = choices[0] if choices and isinstance(choices[0], dict) else {}
+    message = choice.get("message") or {}
+    reply = (message.get("content") or message.get("reasoning_content")
+             or choice.get("text") or "")
+    return reply, choice.get("finish_reason"), payload.get("usage")
+
+
+# ----------------------------------------------------------------
+# Turn assembly: the caller side. The context adapter
+# (bin/ryd-chat-context) emits {system, context, history};
+# this verb composes the final message list from the block.
+
+
+def build_messages(block, mode, message):
+    """Compose one turn from the adapter's context block.
+
+    Ask mode: ryd-ask's exact one-shot assembly — system, then
+    one user message carrying the context block + the question.
+    The block's history is always empty in ask mode; that is
+    the counts-only guarantee, enforced by the adapter never
+    reading the thread there.
+    Drive mode: system, the context block as a system message,
+    the block's history window, then the new message."""
+    if mode == "ask":
+        parts = [block["context"], "", "Question:", message]
+        return [{"role": "system", "content": block["system"]},
+                {"role": "user", "content": "\n".join(parts)}]
+    messages = [{"role": "system", "content": block["system"]},
+                {"role": "system", "content": block["context"]}]
+    messages.extend(block.get("history") or [])
+    messages.append({"role": "user", "content": message})
+    return messages
+
+
+def run_turn(mode, message, arg_port, seed=False):
+    """One chat turn, streamed as events. Appends the exchange
+    (and, for a seed, the intake note ahead of it) on success;
+    appends nothing on failure — the panel's pending slot is the
+    error surface, as in the conversation panel."""
+    settings = load_settings()
+    port = find_port(arg_port)
+    if not port:
+        emit({"event": "error",
+              "message": "ryd-chat: no Tessera port found. Start the "
+                         "Tessera server from the Tessera panel first; "
+                         "the chat talks to the running local model, "
+                         "it does not start one."})
+        return 0
+    model = fetch_model(port)
+    if not model:
+        emit({"event": "error",
+              "message": "ryd-chat: no model answering on port %d — "
+                         "the Tessera server is not running. Start "
+                         "it from the Tessera panel, then send again."
+                         % port})
+        return 0
+    block = fetch_context(mode, settings["historyDepth"])
+    if not block.get("ok"):
+        emit({"event": "error",
+              "message": "ryd-chat: " + (block.get("error")
+                                         or "context unavailable.")})
+        return 0
+    emit({"event": "meta", "model": model, "mode": mode})
+    messages = build_messages(block, mode, message)
+    try:
+        reply, finish, usage = ask_streaming(
+            port, model, messages, settings["maxTokens"])
+    except _StreamRefused:
+        try:
+            reply, finish, usage = ask_whole(
+                port, model, messages, settings["maxTokens"])
+            if reply:
+                emit({"event": "delta", "text": reply})
+        except (OSError, ValueError) as exc:
+            emit({"event": "error",
+                  "message": "ryd-chat: the model did not answer "
+                             "(%s)." % exc})
+            return 0
+    except (OSError, http.client.HTTPException) as exc:
+        emit({"event": "error",
+              "message": "ryd-chat: the model did not answer (%s)."
+                         % exc})
+        return 0
+    if not reply:
+        emit({"event": "error",
+              "message": "ryd-chat: empty reply (finish_reason: %s) — "
+                         "if it says length, the generation budget "
+                         "was spent inside the model's reasoning; "
+                         "raise Max tokens in this panel's chat "
+                         "settings or ask something narrower."
+                         % (finish or "unknown")})
+        return 0
+    proposal = extract_proposal(reply) if mode == "drive" else None
+    if seed:
+        append_record("note", "intake started",
+                      {"text": INTAKE_NOTE, "surface": "ryd"})
+    append_record("chat", "chat · " + mode, {
+        "mode": mode, "model": model, "prompt": message,
+        "reply": reply, "surface": "ryd",
+        "seed": bool(seed), "proposal": proposal,
+    })
+    emit({"event": "done", "reply": reply, "finish": finish,
+          "usage": usage, "proposal": proposal})
+    return 0
+
+
+# ----------------------------------------------------------------
+# Verbs.
+
+def verb_thread():
+    print(json.dumps({"records": thread_items(read_records())},
+                     ensure_ascii=False))
+    return 0
+
+
+def verb_run(record_id):
+    records = read_records()
+    target = None
+    for record in records:
+        if record.get("id") == record_id and record.get("kind") == "chat":
+            target = record
+            break
+    if target is None:
+        print(json.dumps({"ok": False,
+                          "reason": "no chat record with that id"}))
+        return 0
+    for item in thread_items(records):
+        if item.get("id") == record_id and item.get("ran"):
+            print(json.dumps({"ok": False,
+                              "reason": "that command already ran; "
+                                        "its result is in the thread"}))
+            return 0
+    proposal = (target.get("body") or {}).get("proposal")
+    if not proposal:
+        print(json.dumps({"ok": False,
+                          "reason": "that reply proposed no command"}))
+        return 0
+    argv = validate_command(proposal.get("text") or "")
+    if argv is None:
+        print(json.dumps({"ok": False,
+                          "reason": "not a runnable engine command: it "
+                                    "must invoke the installed engine's "
+                                    "ryd.py under python3 and name this "
+                                    "workspace in --workspace, with no "
+                                    "shell metacharacters"}))
+        return 0
+    try:
+        out = subprocess.run(argv, capture_output=True, text=True,
+                             timeout=RUN_TIMEOUT, cwd=str(workspace()))
+        rc = out.returncode
+        text = ((out.stdout or "") + (out.stderr or "")).strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        rc = -1
+        text = "the command did not run: %s" % exc
+    first = "\n".join(text.splitlines()[:6])[:800]
+    note = "ran: %s\nexit %d%s" % (
+        proposal["text"], rc, ("\n" + first) if first else "")
+    append_record("note", "command run · exit %d" % rc, {
+        "text": note, "command": proposal["text"], "exit": rc,
+        "ranFor": record_id, "surface": "ryd",
+    })
+    print(json.dumps({"ok": True, "exit": rc, "note": note},
+                     ensure_ascii=False))
+    return 0
+
+
+def main(argv):
+    args = list(argv[1:])
+    if not args:
+        print("usage: ryd-chat ask [--drive] [--port N] <message...> | "
+              "seed-intake [--port N] | thread | run <record-id>",
+              file=sys.stderr)
+        return 2
+    verb, rest = args[0], args[1:]
+    port = None
+    if "--port" in rest:
+        i = rest.index("--port")
+        try:
+            port = int(rest[i + 1])
+        except (IndexError, ValueError):
+            print("ryd-chat: --port needs a number", file=sys.stderr)
+            return 2
+        rest = rest[:i] + rest[i + 2:]
+    if verb == "ask":
+        drive = "--drive" in rest
+        rest = [a for a in rest if a != "--drive"]
+        message = " ".join(rest).strip()
+        if not message:
+            emit({"event": "error", "message": "ryd-chat: empty message"})
+            return 0
+        return run_turn("drive" if drive else "ask", message, port)
+    if verb == "seed-intake":
+        return run_turn("drive", INTAKE_INSTRUCTION, port, seed=True)
+    if verb == "thread":
+        return verb_thread()
+    if verb == "run":
+        if len(rest) != 1:
+            print("usage: ryd-chat run <record-id>", file=sys.stderr)
+            return 2
+        return verb_run(rest[0])
+    print("ryd-chat: unknown verb '%s'" % verb, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

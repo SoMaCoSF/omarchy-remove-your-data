@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+# Ghost Catalog: SOM-DOC-11017 | somacomarchy.removeyourdata | SoMaCoSF
+"""somacomarchy.removeyourdata context adapter: what the local
+model sees for one chat turn in this plugin.
+
+This is instance #1 of the estate's shared native chat pattern
+(founder, 2026-12-02): a chat surface embeds the shared turn
+machinery, and each plugin supplies a CONTEXT ADAPTER — the
+piece that decides what the model sees — behind a small
+interface. The contract is being formalized as SOM-DOC-11018;
+this file is the RYD adapter and the reference implementation
+the contract cites.
+
+Interface:
+  ryd-chat-context <ask|drive> [--history N]
+
+  Prints one JSON object on stdout, exit 0 for every handled
+  outcome:
+    {"ok": true, "system": <str>, "context": <str>,
+     "history": [{"role": "user"|"assistant"|"system",
+                  "content": <str>}, ...]}
+    {"ok": false, "error": "<the real reason>"}
+
+  The caller (bin/ryd-chat) composes the turn: in ask mode the
+  final user message is context + the person's question; in
+  drive mode the messages are system, context (as a system
+  message), history, then the person's message.
+
+The RYD adapter's two settings are the plugin's two context
+modes, and they preserve bin/ryd-ask's guarantees EXACTLY:
+
+  - ask: context is the probe's counts and nothing else. The
+    thread is never read in this mode — not summarized, not
+    sampled — so no prior turn's words can carry a name, a
+    broker, or an identifier into a counts-only context.
+    History is always empty.
+  - drive: context is the counts plus the engine's own recap
+    (local data, this machine only), and history is the
+    thread's recent exchanges (the last N, a panel setting)
+    as user/assistant pairs with command-run notes interleaved
+    as system messages — the local-agent seat's posture, plus
+    the thread the intake conversation needs.
+
+The system prompt is bin/ryd-ask's, verbatim: the chat is the
+same seat with a thread, not a new agent with new laws. Drive
+mode appends the chat addendum (one proposed command per
+reply, tap-to-run, never claim a run a note has not confirmed).
+"""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+SYSTEM = """You are the local agent driving a remove-your-data campaign on this person's own machine. The engine is remove-your-data (Nick Newsom); you direct it through its ryd.py CLI and its dashboard. Laws you never break:
+- Nothing is ever sent by you or by the program. Filings, emails and forms are drafted; the person reads and sends them. Your output is a plan and drafts, never an act.
+- Gone means rechecked: a broker claiming removal is a claim, not a result. A case is gone only after a fresh check finds the listing missing.
+- California residents file through the state DROP system first.
+- Deadlines come from the state law packs, counted from the receipt date the person recorded. No receipt date, no verified clock.
+- If a broker demands government ID, present the safer alternatives; never ask the person for an ID document or number to send.
+Answer plainly, in order, with the exact next actions. When given counts only, do not invent names, brokers, or cases that are not in the context."""
+
+DRIVE_ADDENDUM = """
+
+You are in a multi-turn chat on this machine; the conversation continues across replies, and the engine's recap is re-read into your context each turn. When a reply of yours should change the workspace (a roster write, an intake answer recorded, a pass prepared), end the reply with exactly one proposed engine command on its own line inside a fenced code block, in the form: python3 scripts/ryd.py <verb> --workspace "$WORKSPACE" <args>. Propose at most one command per reply; the person runs it with a tap, and its output returns to you as a system note. Never claim a command ran, a case changed, or anything was sent until a system note says so."""
+
+
+def state_home():
+    return Path(os.environ.get("XDG_STATE_HOME",
+                               Path.home() / ".local" / "state"))
+
+
+def ryd_state():
+    return state_home() / "omarchy" / "remove-your-data"
+
+
+def workspace():
+    return ryd_state() / "workspace"
+
+
+def engine_ryd():
+    return ryd_state() / "engine" / "scripts" / "ryd.py"
+
+
+def thread_file():
+    return ryd_state() / "chat-thread.jsonl"
+
+
+def probe_counts():
+    probe = os.environ.get("RYD_CHAT_PROBE") or str(
+        Path(__file__).with_name("ryd-probe"))
+    try:
+        out = subprocess.run([probe], capture_output=True, text=True,
+                             timeout=30)
+        return json.loads(out.stdout)
+    except Exception:
+        return None
+
+
+def engine_recap():
+    receipt = ryd_state() / "install-receipt.json"
+    engine = engine_ryd()
+    if not engine.exists() or not receipt.exists():
+        return None
+    try:
+        out = subprocess.run(
+            ["python3", str(engine), "recap", "--workspace",
+             str(workspace())],
+            capture_output=True, text=True, timeout=60)
+        return (out.stdout or "").strip() or None
+    except Exception:
+        return None
+
+
+def counts_block(counts):
+    return ("Current queue state (from ryd-probe, counts only):\n"
+            + json.dumps(counts, indent=2))
+
+
+def read_records():
+    """Thread records, oldest first, per-line tolerant — the
+    same read discipline as bin/ryd-chat's store."""
+    records = []
+    try:
+        lines = thread_file().read_text(encoding="utf-8",
+                                        errors="replace").splitlines()
+    except OSError:
+        return records
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict) and record.get("kind") in ("chat", "note"):
+            records.append(record)
+    return records
+
+
+def drive_history(records, history_depth):
+    """The thread's recent exchanges as message pairs, with
+    run notes interleaved as system messages. The window is
+    the last `history_depth` exchanges; notes older than the
+    oldest kept exchange fall outside it."""
+    items = []
+    if history_depth > 0:
+        exchanges = 0
+        for record in reversed(records):
+            body = record.get("body") or {}
+            if record.get("kind") == "chat" and body.get("reply"):
+                items.append(("chat", body))
+                exchanges += 1
+                if exchanges >= history_depth:
+                    break
+            elif record.get("kind") == "note":
+                items.append(("note", body))
+        items.reverse()
+    history = []
+    seen_chat = False
+    for kind, body in items:
+        if kind == "chat":
+            seen_chat = True
+            history.append({"role": "user",
+                            "content": body.get("prompt") or ""})
+            history.append({"role": "assistant",
+                            "content": body.get("reply") or ""})
+        elif seen_chat:
+            history.append({"role": "system",
+                            "content": body.get("text") or ""})
+    return history
+
+
+def build(mode, history_depth):
+    counts = probe_counts()
+    if counts is None:
+        return {"ok": False,
+                "error": "ryd-probe did not answer; engine state "
+                         "unknown."}
+    if mode == "ask":
+        # Counts only. The thread file is not opened in this
+        # mode — the guarantee is structural, not a filter.
+        return {"ok": True, "system": SYSTEM,
+                "context": counts_block(counts), "history": []}
+    recap = engine_recap()
+    if recap is None:
+        return {"ok": False,
+                "error": "drive mode needs the installed engine's "
+                         "recap; the engine did not answer. Run "
+                         "ryd-install first."}
+    context = (counts_block(counts)
+               + "\n\nEngine recap for this workspace "
+                 "(local data, this machine only):\n" + recap)
+    return {"ok": True, "system": SYSTEM + DRIVE_ADDENDUM,
+            "context": context,
+            "history": drive_history(read_records(), history_depth)}
+
+
+def main(argv):
+    args = list(argv[1:])
+    history = 8
+    if "--history" in args:
+        i = args.index("--history")
+        try:
+            history = int(args[i + 1])
+        except (IndexError, ValueError):
+            print(json.dumps({"ok": False,
+                              "error": "--history needs a number"}))
+            return 0
+        args = args[:i] + args[i + 2:]
+    if len(args) != 1 or args[0] not in ("ask", "drive"):
+        print("usage: ryd-chat-context <ask|drive> [--history N]",
+              file=sys.stderr)
+        return 2
+    print(json.dumps(build(args[0], history), ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

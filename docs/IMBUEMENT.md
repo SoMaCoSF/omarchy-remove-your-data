@@ -280,3 +280,185 @@ which keeps its own graduation discipline in docs/PATCHES.md).
   runtime on this VM. On the founder's box, the first panel-driven
   update after this lands is what carries patch 170's queue from
   10/16 to 11/17.
+
+## Chat with Tessera — 2026-12-02 (SOM-DOC-11017)
+
+The panel's Ask Tessera / Drive with Tessera were one-shot: one
+question, one answer, no thread. The plugin's central job,
+intake (engine SKILL.md §1), is inherently multi-turn — exactly
+one question per turn, nine required items in order, then
+aliases, prior addresses, family — and a one-shot box cannot
+hold it. This section records the thread-aware chat built into
+the panel to close that defect.
+
+Founder steering (2026-12-02, mid-build): this chat is
+instance #1 of a general pattern — a shared native chat call
+any plugin surface can embed, with per-plugin CONTEXT ADAPTERS
+(what the model sees) and typed PROPOSAL VOCABULARIES
+(tap-to-run actions the host's verbs execute). The contract is
+being formalized as SOM-DOC-11018, with the forma adapter as
+instance #2; this build is the reference implementation the
+contract cites. The seams below are named for that citation.
+
+### Why the chat lives in RYD, not in the conversation panel
+
+somacomarchy.conversation already proved the thread machinery
+(thread-aware asks, history window, streaming, panel-persisted
+settings), and those patterns are reused here. The plugin is
+not summoned or copied, because the chat's load-bearing loop —
+a model-proposed engine command the person taps to run — must
+sit beside the engine verbs: proposal validation names the
+installed engine's ryd.py and this plugin's workspace, the run
+executes here, and its output returns into the thread here.
+The conversation panel has no engine and no workspace; a chat
+that lives there could advise about intake but could never
+carry its writes.
+
+### The seams
+
+- **Context adapter — `bin/ryd-chat-context`.** Interface:
+  `ryd-chat-context <ask|drive> [--history N]` prints one JSON
+  object, exit 0 for every handled outcome:
+  `{"ok": true, "system", "context", "history"}` or
+  `{"ok": false, "error"}`. Given a mode and the thread, it
+  emits the context block; `bin/ryd-chat` composes the turn
+  from the block and owns serving, persistence, and proposals.
+  The RYD adapter's two settings are the plugin's two modes:
+  ask (counts only, history always empty) and drive (counts +
+  engine recap, history = the thread's recent exchanges with
+  run notes interleaved as system messages). The system prompt
+  is bin/ryd-ask's verbatim — the chat is the same seat with a
+  thread, not a new agent with new laws — plus, in drive mode,
+  a chat addendum (one proposed command per reply, tap-to-run,
+  never claim a run a system note has not confirmed).
+- **Proposal vocabulary — a typed slot.** A proposal is
+  `{"kind": "engine-command", "text": <the command line>,
+  "runVerb": "ryd-chat run", "runnable": <bool>}`, never a
+  bare string. Extraction takes the first command-shaped line
+  of a drive reply (a line invoking ryd.py under python3);
+  **at most one proposal per reply — a reply proposing more
+  keeps the rest as text.** The panel renders the slot (it
+  never parses reply text itself) with a Run control bound to
+  the slot's runVerb. Runnable is decided by validation, once,
+  in bin/ryd-chat: no shell metacharacters, clean shlex
+  tokenization, python3 invoking the installed engine's
+  ryd.py, and `--workspace` naming this plugin's workspace
+  (`$WORKSPACE` in the model's text is substituted before the
+  check). Anything else is shown as text, never run. A
+  proposal runs at most once; its output returns into the
+  thread as a system note (command + exit + first 6 lines,
+  ≤800 chars — no identifier echo beyond what the command
+  itself contained).
+- **Thread keyed by surface.** Records carry
+  `body.surface = "ryd"` from the start, in the conversation
+  harness's envelope ({id, idStatus PROVISIONAL, ts, kind,
+  summary, body}), appended to
+  `~/.local/state/omarchy/remove-your-data/chat-thread.jsonl`
+  (mode 0600), read per-line tolerant — one corrupt line
+  never blanks the thread. Surface-keyed threads in
+  imbuuid-mem slot in later without a format break. Summaries
+  carry no content; the file never leaves this machine.
+
+### Turn flow
+
+```mermaid
+sequenceDiagram
+    participant P as Person (panel)
+    participant C as bin/ryd-chat
+    participant A as bin/ryd-chat-context (adapter)
+    participant T as tesserax (loopback)
+    participant E as engine ryd.py
+    P->>C: ask / seed-intake (mode, message)
+    C->>A: mode + history depth
+    A-->>C: {system, context, history} or {error}
+    C->>T: POST /v1/chat/completions (stream)
+    T-->>C: SSE deltas, streamed into the panel slot
+    C->>C: append exchange (surface "ryd"); extract ≤1 proposal
+    P->>C: tap Run on the proposal slot
+    C->>E: validated argv, this workspace only
+    E-->>C: exit + output
+    C->>C: append system note (ranFor → the proposal's record)
+```
+
+### Privacy analysis, per mode
+
+- **Ask (default).** The adapter does not open the thread
+  file in ask mode — the counts-only guarantee is structural,
+  not a filter. The context is the system prompt, the probe's
+  counts, and the person's current message: bin/ryd-ask's
+  exact one-shot assembly. No prior turn's words — the
+  person's or the model's — can carry a name, a broker, or an
+  identifier into it. Tested: a seeded drive thread containing
+  a name produces an ask-mode request body with no trace of
+  it, at both the chat level and the adapter level.
+- **Drive.** The recap and the thread ride along — the
+  local-agent seat's posture (bin/ryd-ask --drive) plus the
+  thread intake needs. Identifiers the person types go to the
+  local model on loopback only, and into the workspace only
+  through engine commands the person taps. Nothing transits
+  anywhere else; the model server is the Tessera plugin's,
+  on this machine.
+- **Both modes.** Nothing is ever sent — the plugin's one law
+  is unchanged: the chat prepares and proposes; filings,
+  emails, and forms remain the person's act, outside this
+  panel. A failed turn (server down, empty reply) appends
+  nothing to the thread; the error surfaces in the panel's
+  pending slot and names the Tessera panel. Server down is
+  one honest error, never silence.
+
+### Intake, end to end
+
+The panel's Start intake control switches to Drive mode (the
+recap is what tells the model where the roster stands) and
+runs `ryd-chat seed-intake`, which seeds the thread with an
+intake note and the §1 instruction as the first turn: ask
+exactly one question now, in the §1 order, then stop and
+wait; a roster write ends the reply with exactly one proposed
+command; California's DROP comes after intake completes, not
+mid-questionnaire. The model conducts; the person answers and
+taps; the engine writes.
+
+### Panel surface
+
+A "Chat with Tessera" group after "What's next": mode toggle
+(Ask / Drive, checkable buttons), Start intake, the thread
+ListView (notes as muted system lines; exchanges with prompt,
+reply as read-only selectable text, and the proposal slot with
+its Run control / ran state / not-runnable caption), the
+composer (Enter sends, Shift+Enter newline), and the settings
+the conversation panel proved — Max tokens (256–32768,
+default 8192) and History depth (0–50, default 8) — as panel
+controls persisted by bin/ryd-chat-state (panel law: no file
+editing; a corrupt state file is preserved aside, never
+wiped). The one-shot Ask / Drive buttons remain as they were.
+The chat does not pre-block on this panel's probe state: that
+state is the dashboard server on 8765, a different server
+from the Tessera model server, and bin/ryd-chat's own error
+names the right one.
+
+### Tests and remainders
+
+- `tests/test_chat.py`: 15 cases — ask-mode counts-only
+  against a seeded identifier-bearing thread (chat level and
+  adapter level), drive history + recap in turn 2's request
+  body, thread persistence + per-line tolerance, proposal
+  extraction (first only, typed slot), run-tap execution with
+  $WORKSPACE substitution + system note + second-run refusal,
+  validation refusals (shell metacharacters, foreign command,
+  foreign workspace), server-down honesty with nothing
+  appended, seed-intake conducting from §1, stream-refused
+  fallback, chat-state defaults/clamps/corrupt-preservation,
+  adapter ask/drive blocks and usage error. Full suite on
+  final bytes: 38/38 (13 identity + 10 update + 15 chat).
+- QML rendering UNVERIFIED — no QML runtime on this VM. The
+  panel additions are pattern-built on the conversation panel
+  and this panel's own groups, and the edited file is
+  delimiter-balanced (204/204 braces, 277/277 parens, 24/24
+  brackets, the same measure the pre-edit file balances
+  under). First device render is acceptance.
+- Committed locally on `imbuement-first-class`; NOT pushed
+  (founder's tap). Nothing touched the founder's box; the
+  device thread starts empty.
+- Drive-mode history passes records verbatim — retrieval and
+  ranking over the thread are imbuuid-mem's lane, not this
+  verb's; the surface keying above is the joint.

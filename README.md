@@ -47,6 +47,12 @@ docs/DESIGN.md.
   panel action, never at login.
 - Reminder: bin/ryd-remind plus a systemd user timer supply the
   cadence upstream deliberately does not ship (see below).
+- Chat: the panel's Chat with Tessera group (bin/ryd-chat) is the
+  thread-aware form of ryd-ask, built for intake — the engine's
+  one-question-at-a-time questionnaire a one-shot box cannot hold.
+  Ask mode stays counts-only; Drive mode adds the engine recap and
+  the thread. Engine commands the model proposes run only on the
+  person's tap, one at a time. Nothing is ever sent.
 
 ## The three layers
 
