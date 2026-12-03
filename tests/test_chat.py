@@ -690,13 +690,30 @@ class UsageWindowTessera(UsageTessera):
         FakeTessera.do_GET(self)
 
 
+class TwoModelTessera(UsageTessera):
+    """UsageTessera whose model card id is swappable between
+    asks (class attribute): a lane whose model changes mid-day,
+    for the by-model ledger keys."""
+
+    model_id = "fake-model-1"
+
+    def do_GET(self):
+        if self.path == "/v1/models":
+            self._send_json({"data": [{"id": type(self).model_id}]})
+            return
+        FakeTessera.do_GET(self)
+
+
 class InfomarchyUsageCase(ChatSetup, unittest.TestCase):
-    """The token tie-in (SOM-DOC-11071 phase 4): a completed
-    ask folds its lane usage into the projection Infomarchy's
-    collector reads — <XDG_STATE_HOME>/omarchy/agents/usage/
-    somacomarchy-ryd.json, normalizeUsage's shape — behind
-    the tracker's presence. Absent tracker: the ask is
-    unaffected and the skip is receipted on the record."""
+    """The token tie-in (SOM-DOC-11071 phase 4; record-first
+    correction, v0.5.5): a completed ask folds its lane usage
+    into the projection Infomarchy's collector reads —
+    <XDG_STATE_HOME>/omarchy/agents/usage/
+    somacomarchy-ryd.json, normalizeUsage's shape — whether
+    or not the tracker is seated. Seating controls only
+    readership: absent tracker, the projection is still
+    written with the ask's totals and the receipt rides the
+    record."""
 
     handler = UsageTessera
 
@@ -757,17 +774,74 @@ class InfomarchyUsageCase(ChatSetup, unittest.TestCase):
         self.assertEqual(
             proj["modelUsage"]["fake-model-1"]["outputTokens"], 600)
 
-    def test_absent_tracker_skips_and_receipts(self):
+    def test_absent_tracker_still_writes_and_receipts(self):
+        # Record-first (v0.5.5): no tracker seated — the
+        # projection is written anyway, with the ask's totals,
+        # and the written receipt rides event and record.
         events = self.ask("what needs me?")
         done = events[-1]
         self.assertEqual(done["event"], "done")
-        self.assertEqual(done["infomarchy"],
-                         {"written": False,
-                          "reason": "tracker absent"})
-        self.assertFalse(self.usage_file.exists())
+        receipt = done["infomarchy"]
+        self.assertTrue(receipt["written"], receipt)
+        self.assertEqual(receipt["inputTokens"], 700)
+        self.assertEqual(receipt["outputTokens"], 300)
+        self.assertTrue(self.usage_file.exists())
+        proj = self.projection()
+        self.assertEqual(proj["id"], "somacomarchy-ryd")
+        self.assertEqual(proj["todayPrompts"], 1)
+        self.assertEqual(proj["totalPrompts"], 1)
+        self.assertEqual(proj["todayTotalTokens"], 1000)
+        self.assertEqual(proj["todayTokensByModel"],
+                         {"fake-model-1": 1000})
+        self.assertEqual(proj["modelUsage"], {"fake-model-1": {
+            "inputTokens": 700, "outputTokens": 300,
+            "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 0}})
+        # The ledger folded too, tracker or no tracker.
+        ledger = json.loads(
+            (self.ryd / "usage-ledger.json").read_text())
+        self.assertEqual(ledger["todayTotalTokens"], 1000)
+        self.assertEqual(
+            ledger["models"]["fake-model-1"]["todayTokens"], 1000)
         self.assertEqual(
             self.thread_records()[-1]["body"]["infomarchy"],
-            {"written": False, "reason": "tracker absent"})
+            receipt)
+
+
+class InfomarchyTwoModelCase(InfomarchyUsageCase):
+    """By-model (record-first, v0.5.5): the ledger keys by the
+    lane card's model id, so two asks under two model ids land
+    as two keys with separated totals — a model swap never
+    folds one model's tokens into another's."""
+
+    handler = TwoModelTessera
+
+    def setUp(self):
+        TwoModelTessera.model_id = "fake-model-1"
+        super().setUp()
+
+    def test_two_models_key_separately(self):
+        TwoModelTessera.model_id = "fake-model-1"
+        self.ask("one")
+        TwoModelTessera.model_id = "fake-model-2"
+        self.ask("two")
+        proj = self.projection()
+        self.assertEqual(proj["totalPrompts"], 2)
+        self.assertEqual(proj["todayTotalTokens"], 2000)
+        self.assertEqual(proj["todayTokensByModel"],
+                         {"fake-model-1": 1000,
+                          "fake-model-2": 1000})
+        self.assertEqual(proj["modelUsage"], {
+            "fake-model-1": {
+                "inputTokens": 700, "outputTokens": 300,
+                "cacheReadInputTokens": 0,
+                "cacheCreationInputTokens": 0},
+            "fake-model-2": {
+                "inputTokens": 700, "outputTokens": 300,
+                "cacheReadInputTokens": 0,
+                "cacheCreationInputTokens": 0}})
+        self.assertEqual(proj["modelSessions"],
+                         {"fake-model-1": 1, "fake-model-2": 0})
 
 
 class InfomarchyPressureCase(InfomarchyUsageCase):

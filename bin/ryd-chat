@@ -108,15 +108,17 @@ the server's own words from its error body — never the
 bare "HTTP Error 400: Bad Request" when the server
 explained itself.
 
-The Infomarchy tie-in (SOM-DOC-11071 phase 4): on every
-completed ask, record_infomarchy_usage folds the lane's
-usage into this surface's own cumulative ledger and —
-only when the tracker is seated — rewrites the projection
+The Infomarchy tie-in (SOM-DOC-11071 phase 4; record-first
+correction, v0.5.5): on every completed ask,
+record_infomarchy_usage folds the lane's usage into this
+surface's own cumulative ledger and rewrites the projection
 Infomarchy's collector reads, carrying the budget's window
-pressure as a limits[] meter and status text. The receipt
+pressure as a limits[] meter and status text. The record is
+kept whether or not the tracker is seated — seating controls
+only readership, never whether the record exists. The receipt
 ({written, ...} or {written: false, reason}) rides the
 chat record and the done event beside the budget; a
-skipped or failed write never fails the ask.
+failed write never fails the ask.
 
 Output for ask / seed-intake: one JSON object per line on
 stdout, flushed as it happens (the conversation panel's event
@@ -237,19 +239,16 @@ def ui_state_file():
 # own state dir and rewrites the projection whole on every
 # completed ask — the same posture as Omarchy's own per-agent
 # collectors (forma-chat's writer, SOM-DOC-11071 phase 3, is the
-# reference shape). Behind the tracker's presence: no plugin
-# seated and no infomarchy state dir, no write happens, the ask
-# is unaffected, and the skip is the receipt that rides the
-# ask's thread record and done event, beside the budget.
+# reference shape). RECORD-FIRST (founder correction 2026-12-03,
+# v0.5.5): the record is kept by model at the Infomarchy level
+# whether or not the tracker plugin is seated — a record that
+# only exists when the desk is enabled is not a record. Every
+# completed ask folds into the ledger and rewrites the
+# projection, unconditionally; seating controls only who reads
+# it. The receipt rides the ask's thread record and done event,
+# beside the budget, and a failed write never fails the ask.
 
 INFOMARCHY_USAGE_ID = "somacomarchy-ryd"
-
-
-def infomarchy_present():
-    config_home = Path(os.environ.get(
-        "XDG_CONFIG_HOME", Path.home() / ".config"))
-    plugin = config_home / "omarchy" / "plugins" / "nixfred.infomarchy"
-    return plugin.is_dir() or (state_home() / "infomarchy").is_dir()
 
 
 def infomarchy_usage_file():
@@ -279,8 +278,6 @@ def record_infomarchy_usage(model, usage, budget=None):
     estimate, window, answer budget). The entry is a window
     meter, not a subscription limit, and the status text says
     the totals are local lane totals."""
-    if not infomarchy_present():
-        return {"written": False, "reason": "tracker absent"}
     if not isinstance(usage, dict):
         return {"written": False,
                 "reason": "lane reported no usage"}

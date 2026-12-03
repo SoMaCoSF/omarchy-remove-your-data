@@ -2,6 +2,48 @@
 
 This record begins with the QML load-gate build, 2026-12-03; earlier build history lives in the repo's commit log and docs.
 
+## Record-first Infomarchy writer — v0.5.5 (2026-12-03)
+
+- **The correction (founder, 2026-12-03 ~06:41 PT).** The
+  record is kept BY MODEL at the Infomarchy level whether
+  or not the tracker plugin is seated — a record that only
+  exists when the desk is enabled is not a record.
+  nixfred.infomarchy is DISABLED on the founder's box, so
+  v0.5.4's presence gate meant asks there recorded
+  nothing: `record_infomarchy_usage` returned a
+  "tracker absent" skip before folding the ledger, and
+  those asks were lost entirely.
+- **The fix (bin/ryd-chat only).** The presence gate is
+  deleted (helper `infomarchy_present` with it — it had no
+  other caller). On every completed ask, the lane usage
+  ALWAYS folds into ryd-chat's cumulative ledger
+  (usage-ledger.json) and the projection
+  somacomarchy-ryd.json is ALWAYS rewritten whole and
+  atomically at $XDG_STATE_HOME/omarchy/agents/usage/
+  (the write path already creates the directory).
+  Seating now controls only readership — who reads the
+  projection — never whether the record exists. The model
+  key is unchanged: the lane card's id
+  (fetch_model_card → card["id"]), the ledger keys by
+  model, so a model swap yields two keys with separated
+  totals. Other receipts unchanged: a lane that reports
+  no usage still receipts without writing, and a failed
+  write receipts its reason and never fails the ask.
+- **Fixtures.** The absent-tracker fixture is inverted:
+  tracker absent now WRITES the projection with the
+  ask's totals (700 in / 300 out, todayTotalTokens 1000),
+  the ledger folds, and the written receipt rides the
+  done event and the thread record. New two-model
+  fixture: two asks under two model ids land as two keys
+  in todayTokensByModel / modelUsage with separated
+  totals. The real-collector readback fixture (pin
+  13cc1f9, bun) stays green.
+- **Tree sweep (this build's report, not a change).**
+  bin/ holds exactly two POSTers to /v1/chat/completions:
+  bin/ryd-chat (the writer above) and bin/ryd-ask — see
+  the sweep note in the ship report; no writer was added
+  to ryd-ask in this build.
+
 ## Window budget + Infomarchy writer — v0.5.4 (2026-12-03)
 
 - **The window budget (ryd-ask + ryd-chat).** forma-chat's
