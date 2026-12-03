@@ -75,13 +75,58 @@ drive execute nothing; run executes one validated engine
 command the person tapped. Sends and filings are the person's
 acts, always.
 
+The ask's generation budget (v0.5.4, forma-chat's window
+arithmetic, SOM-DOC-11018's shared shape — not a second
+arithmetic): the panel setting is the operator's ceiling,
+never a promise the lane can keep. The model card from
+GET /v1/models may state the model's capacity — tesserax
+reports max_model_len — and that capacity is the model's
+whole CONTEXT WINDOW: the lane validates prompt + completion
+against it (the founder's box, 2026-12-03: a 4096 window
+against an 8192 setting, refused with a bare "HTTP Error
+400: Bad Request" that hid the server's own sentence). The
+ask does the window arithmetic BEFORE the send: the prompt
+it actually sends (system + the adapter's context block +
+the thread in drive mode + the message) is estimated by
+estimate_prompt_tokens (a chars-per-token estimator — the
+lane exposes no tokenize/count route in the fleet
+contract), and the effective completion budget is
+min(setting, capacity - prompt_estimate -
+WINDOW_MARGIN_TOKENS). When the prompt alone leaves less
+than COMPLETION_FLOOR_TOKENS for the answer, the ask refuses
+BEFORE any send — no POST is made — with the reason in
+numbers, naming the thread's share when the re-sent thread
+is what overflows. The budget {setting, effective, capacity,
+promptEstimate, threadEstimate} rides the meta / done
+events and the chat record. When the lane reports no
+capacity the setting goes whole (the prompt estimate is
+still recorded). The setting itself is never hard-capped
+against today's window — windows change; the ask-time
+clamp/refusal is what protects the ask. And the arithmetic
+is never a retry: a server refusal after a send surfaces
+the server's own words from its error body — never the
+bare "HTTP Error 400: Bad Request" when the server
+explained itself.
+
+The Infomarchy tie-in (SOM-DOC-11071 phase 4): on every
+completed ask, record_infomarchy_usage folds the lane's
+usage into this surface's own cumulative ledger and —
+only when the tracker is seated — rewrites the projection
+Infomarchy's collector reads, carrying the budget's window
+pressure as a limits[] meter and status text. The receipt
+({written, ...} or {written: false, reason}) rides the
+chat record and the done event beside the budget; a
+skipped or failed write never fails the ask.
+
 Output for ask / seed-intake: one JSON object per line on
 stdout, flushed as it happens (the conversation panel's event
 shape):
-  {"event": "meta",  "model": "<id>", "mode": "ask"|"drive"}
+  {"event": "meta",  "model": "<id>", "mode": "ask"|"drive",
+   "budget": {...}}
   {"event": "delta", "text": "<reply text chunk>"}
   {"event": "done",  "reply": "...", "finish": "...",
-   "usage": {...}|null, "proposal": {...}|null}
+   "usage": {...}|null, "proposal": {...}|null, "budget": {...},
+   "infomarchy": {...}}
   {"event": "error", "message": "<the real reason>"}
 thread prints one JSON object: {"records": [...]}.
 run prints one JSON object: {"ok": bool, ...}.
@@ -95,6 +140,7 @@ import re
 import shlex
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -118,6 +164,32 @@ HISTORY_FLOOR, HISTORY_CEIL = 0, 50
 HTTP_TIMEOUT = 5
 ASK_TIMEOUT = 600
 RUN_TIMEOUT = 180
+
+# The lane's reported capacity: field spellings a model card
+# may state its limit under (max_model_len is the tesserax
+# card's own, exercised live). The ask clamps to the smallest
+# stated limit; no stated limit, no clamp. (forma-chat carries
+# the same list in its own words — one arithmetic, fleet-wide.)
+_CAPACITY_FIELDS = ("max_model_len", "max_tokens",
+                    "max_output_tokens",
+                    "max_completion_tokens",
+                    "max_context_length", "context_length",
+                    "context_window", "n_ctx")
+# A server's own words from an error body, quoted into the
+# failure line, are capped so a verbose body cannot flood
+# the panel.
+ERROR_TEXT_CAP = 300
+# The window arithmetic (see the module docstring): the
+# prompt estimate divides the serialized messages' length by
+# PROMPT_CHARS_PER_TOKEN (the chars-per-token estimator — the
+# lane exposes no tokenize/count route); the completion must
+# fit in what the prompt leaves, less WINDOW_MARGIN_TOKENS of
+# slack for estimator error; and when less than
+# COMPLETION_FLOOR_TOKENS would remain for the answer, the
+# ask refuses before any send.
+PROMPT_CHARS_PER_TOKEN = 4
+WINDOW_MARGIN_TOKENS = 64
+COMPLETION_FLOOR_TOKENS = 256
 
 
 # ----------------------------------------------------------------
@@ -152,6 +224,220 @@ def thread_file():
 def ui_state_file():
     base = os.environ.get("RYD_CHAT_STATE_DIR")
     return (Path(base) if base else ryd_state()) / "ui-state.json"
+
+
+# ----------------------------------------------------------------
+# Infomarchy (the token tie-in, SOM-DOC-11071 phase 4):
+# Infomarchy's USAGE tracker is a reader, not an endpoint — its
+# collector (nixfred/infomarchy, pinned 13cc1f9, collector.ts
+# agentsUsage()/normalizeUsage()) projects every
+# <state>/omarchy/agents/usage/<id>.json into the desk's USAGE &
+# LIMITS card. Each agent owns its own file; this surface owns
+# "somacomarchy-ryd". ryd-chat keeps the cumulative ledger in its
+# own state dir and rewrites the projection whole on every
+# completed ask — the same posture as Omarchy's own per-agent
+# collectors (forma-chat's writer, SOM-DOC-11071 phase 3, is the
+# reference shape). Behind the tracker's presence: no plugin
+# seated and no infomarchy state dir, no write happens, the ask
+# is unaffected, and the skip is the receipt that rides the
+# ask's thread record and done event, beside the budget.
+
+INFOMARCHY_USAGE_ID = "somacomarchy-ryd"
+
+
+def infomarchy_present():
+    config_home = Path(os.environ.get(
+        "XDG_CONFIG_HOME", Path.home() / ".config"))
+    plugin = config_home / "omarchy" / "plugins" / "nixfred.infomarchy"
+    return plugin.is_dir() or (state_home() / "infomarchy").is_dir()
+
+
+def infomarchy_usage_file():
+    return (state_home() / "omarchy" / "agents" / "usage"
+            / (INFOMARCHY_USAGE_ID + ".json"))
+
+
+def _usage_count(usage, *keys):
+    for key in keys:
+        value = usage.get(key)
+        if isinstance(value, (int, float)) and value >= 0:
+            return int(value)
+    return None
+
+
+def record_infomarchy_usage(model, usage, budget=None):
+    """Fold one completed ask into the tracker projection. Returns
+    the receipt dict; never raises into the ask.
+
+    Window pressure (phase 4, SOM-DOC-11071): when the ask's
+    budget knows the model's window, the projection states the
+    pressure in the two fields the collector keeps for it — a
+    limits[] entry whose percent is the last ask's prompt share
+    of the window (normalizeUsageLimit at the pin keeps label /
+    title / percent / resetsAt and drops the rest), and
+    usageStatusText carrying the three numbers (prompt
+    estimate, window, answer budget). The entry is a window
+    meter, not a subscription limit, and the status text says
+    the totals are local lane totals."""
+    if not infomarchy_present():
+        return {"written": False, "reason": "tracker absent"}
+    if not isinstance(usage, dict):
+        return {"written": False,
+                "reason": "lane reported no usage"}
+    prompt = _usage_count(usage, "prompt_tokens", "input_tokens")
+    completion = _usage_count(usage, "completion_tokens",
+                              "output_tokens")
+    if prompt is None and completion is None:
+        total = _usage_count(usage, "total_tokens")
+        if total is None:
+            return {"written": False,
+                    "reason": "lane reported no usage"}
+        prompt, completion = total, 0
+    prompt = prompt or 0
+    completion = completion or 0
+    try:
+        ledger_path = ryd_state() / "usage-ledger.json"
+        try:
+            ledger = json.loads(
+                ledger_path.read_text(encoding="utf-8"))
+            if not isinstance(ledger, dict):
+                ledger = {}
+        except (OSError, ValueError):
+            ledger = {}
+        today = datetime.now().astimezone().date().isoformat()
+        models = ledger.get("models")
+        if not isinstance(models, dict):
+            models = {}
+        recent = ledger.get("recentDays")
+        if not isinstance(recent, list):
+            recent = []
+        if ledger.get("day") != today:
+            prior = ledger.get("day")
+            prior_tokens = ledger.get("todayTotalTokens")
+            if prior and isinstance(prior_tokens, int) \
+                    and prior_tokens > 0:
+                recent = [d for d in recent
+                          if not (isinstance(d, dict)
+                                  and d.get("date") == prior)]
+                recent.append({"date": prior,
+                               "messageCount": prior_tokens})
+            ledger["day"] = today
+            ledger["todayPrompts"] = 0
+            ledger["todayTotalTokens"] = 0
+            ledger["todayDayCounted"] = False
+            for entry in models.values():
+                if isinstance(entry, dict):
+                    entry["todayTokens"] = 0
+        entry = models.get(model)
+        if not isinstance(entry, dict):
+            entry = {"inputTokens": 0, "outputTokens": 0,
+                     "todayTokens": 0, "sessions": 0}
+            models[model] = entry
+        # Session grain, v1 (SOM-DOC-11071): one session per local
+        # day with at least one completed ask — the verb is invoked
+        # per ask and cannot see the panel's own session boundary.
+        if not ledger.get("todayDayCounted"):
+            ledger["todayDayCounted"] = True
+            ledger["totalSessions"] = \
+                int(ledger.get("totalSessions") or 0) + 1
+            entry["sessions"] = int(entry.get("sessions") or 0) + 1
+        ledger["todayPrompts"] = int(ledger.get("todayPrompts") or 0) + 1
+        ledger["totalPrompts"] = int(ledger.get("totalPrompts") or 0) + 1
+        ledger["todayTotalTokens"] = \
+            int(ledger.get("todayTotalTokens") or 0) + prompt + completion
+        entry["inputTokens"] = int(entry.get("inputTokens") or 0) + prompt
+        entry["outputTokens"] = \
+            int(entry.get("outputTokens") or 0) + completion
+        entry["todayTokens"] = \
+            int(entry.get("todayTokens") or 0) + prompt + completion
+        recent = [d for d in recent
+                  if not (isinstance(d, dict)
+                          and d.get("date") == today)]
+        recent.append({"date": today,
+                       "messageCount": ledger["todayTotalTokens"]})
+        recent = recent[-31:]
+        ledger["models"] = models
+        ledger["recentDays"] = recent
+        ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        ledger_path.write_text(json.dumps(ledger, ensure_ascii=False),
+                               encoding="utf-8")
+        pressure = None
+        if isinstance(budget, dict):
+            cap = budget.get("capacity")
+            pest = budget.get("promptEstimate")
+            eff = budget.get("effective")
+            if isinstance(cap, (int, float)) and cap > 0 \
+                    and isinstance(pest, (int, float)) and pest >= 0:
+                pressure = {
+                    "promptEstimate": int(pest),
+                    "capacity": int(cap),
+                    "effective": int(eff) if isinstance(
+                        eff, (int, float)) else None}
+        limits = []
+        status_text = ("local session totals from the Tessera "
+                       "lane; not subscription limits")
+        if pressure is not None:
+            limits = [{
+                "label": "WINDOW · %s" % model,
+                "percent": round(
+                    pressure["promptEstimate"]
+                    / pressure["capacity"], 4),
+                "resetsAt": ""}]
+            status_text = (
+                "last ask prompt ~%s of %s window"
+                % (format(pressure["promptEstimate"], ","),
+                   format(pressure["capacity"], ",")))
+            if pressure["effective"] is not None:
+                status_text += " · answer budget %s" % format(
+                    pressure["effective"], ",")
+            status_text += (" · local lane totals, not "
+                            "subscription limits")
+        projection = {
+            "schemaVersion": 1,
+            "id": INFOMARCHY_USAGE_ID,
+            "name": "RYD chat",
+            "ready": True,
+            "limits": limits,
+            "todayPrompts": ledger["todayPrompts"],
+            "totalPrompts": ledger["totalPrompts"],
+            "todaySessions": 1 if ledger["todayPrompts"] else 0,
+            "totalSessions": int(ledger.get("totalSessions") or 0),
+            "todayTotalTokens": ledger["todayTotalTokens"],
+            "todayTokensByModel": {
+                name: int(e.get("todayTokens") or 0)
+                for name, e in models.items()
+                if isinstance(e, dict)},
+            "modelUsage": {
+                name: {"inputTokens": int(e.get("inputTokens") or 0),
+                       "outputTokens": int(e.get("outputTokens") or 0),
+                       "cacheReadInputTokens": 0,
+                       "cacheCreationInputTokens": 0}
+                for name, e in models.items()
+                if isinstance(e, dict)},
+            "modelSessions": {
+                name: int(e.get("sessions") or 0)
+                for name, e in models.items()
+                if isinstance(e, dict)},
+            "recentDays": recent,
+            "usageStatusText": status_text,
+            "updatedAt": datetime.now().astimezone().isoformat(
+                timespec="seconds"),
+        }
+        path = infomarchy_usage_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = path.with_name(path.name + ".tmp")
+        tmp_path.write_text(json.dumps(projection, ensure_ascii=False),
+                            encoding="utf-8")
+        os.replace(tmp_path, path)
+        receipt = {"written": True, "file": str(path), "model": model,
+                   "inputTokens": prompt,
+                   "outputTokens": completion}
+        if pressure is not None:
+            receipt["pressure"] = pressure
+        return receipt
+    except OSError as exc:
+        return {"written": False,
+                "reason": "write failed: %s" % exc}
 
 
 def clamp(value, floor, ceil):
@@ -361,7 +647,13 @@ def find_port(arg_port):
         return None
 
 
-def fetch_model(port):
+def fetch_model_card(port):
+    """The lane's first model card from GET /v1/models —
+    the whole card, or None when the lane names no model.
+    The ask reads the model's id off it; the budget reads
+    the card's stated capacity off the same report, so the
+    two never consult different versions of the lane's
+    truth (forma-chat's shape)."""
     try:
         req = urllib.request.Request(
             f"http://127.0.0.1:{port}/v1/models")
@@ -369,10 +661,147 @@ def fetch_model(port):
             data = json.loads(resp.read().decode("utf-8", "replace"))
         cards = data.get("data") or []
         if cards and isinstance(cards[0], dict) and cards[0].get("id"):
-            return str(cards[0]["id"])
+            return cards[0]
     except (OSError, ValueError):
         pass
     return None
+
+
+def fetch_model(port):
+    card = fetch_model_card(port)
+    return str(card["id"]) if card else None
+
+
+def model_capacity(card):
+    """The capacity the lane reports for its model: the
+    smallest positive limit among the card's known
+    spellings (_CAPACITY_FIELDS), looked for on the card
+    and one level into its meta / limits objects. None
+    when the lane reports no limit — then the ask keeps
+    the panel setting whole."""
+    if not isinstance(card, dict):
+        return None
+    found = []
+    sources = [card]
+    for key in ("meta", "limits"):
+        sub = card.get(key)
+        if isinstance(sub, dict):
+            sources.append(sub)
+    for source in sources:
+        for field in _CAPACITY_FIELDS:
+            value = source.get(field)
+            if isinstance(value, int) \
+                    and not isinstance(value, bool) and value > 0:
+                found.append(value)
+    return min(found) if found else None
+
+
+def estimate_prompt_tokens(messages):
+    """The prompt estimate for the window arithmetic: the
+    messages the ask actually sends, serialized as they go
+    over the wire, divided by PROMPT_CHARS_PER_TOKEN (the
+    chars-per-token estimator — named here because the lane
+    exposes no tokenize/count route in the fleet contract,
+    so an estimate is what the arithmetic has; the margin
+    constant absorbs its error)."""
+    serialized = json.dumps(messages, ensure_ascii=False)
+    return -(-len(serialized) // PROMPT_CHARS_PER_TOKEN)
+
+
+def server_error_text(raw):
+    """The server's own words from an error body: an
+    OpenAI-shaped error object's message first, then a
+    string error, then a plain message / detail field,
+    then the body itself — capped at ERROR_TEXT_CAP.
+    Empty when the body carries nothing."""
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    payload = None
+    try:
+        payload = json.loads(text)
+    except ValueError:
+        payload = None
+    if isinstance(payload, dict):
+        error = payload.get("error")
+        if isinstance(error, dict) and error.get("message"):
+            return str(error["message"]).strip()[:ERROR_TEXT_CAP]
+        if isinstance(error, str) and error.strip():
+            return error.strip()[:ERROR_TEXT_CAP]
+        for key in ("message", "detail"):
+            if payload.get(key):
+                return str(payload[key]).strip()[:ERROR_TEXT_CAP]
+    return text[:ERROR_TEXT_CAP]
+
+
+def http_error_line(exc):
+    """The failure detail for an HTTPError: the status and
+    the server's own words from the body it sent — never
+    the bare reason phrase ("Bad Request") when the server
+    explained itself in the body."""
+    words = ""
+    try:
+        words = server_error_text(
+            exc.read().decode("utf-8", "replace"))
+    except (OSError, ValueError):
+        words = ""
+    if words:
+        return "HTTP %d: %s" % (exc.code, words)
+    return "HTTP %d" % exc.code
+
+
+def window_budget(messages, setting, capacity, thread_messages):
+    """The window arithmetic for one turn (forma-chat's,
+    unchanged): returns (budget, refusal) — the budget
+    record {setting, effective, capacity, promptEstimate,
+    threadEstimate} and, when the prompt alone leaves less
+    than the completion floor in the window, the refusal
+    line naming the numbers (no send may follow it). The
+    thread's share is estimated over the history messages
+    the adapter supplied (drive mode; ask mode sends no
+    thread, so its share is zero) — every drive ask
+    re-sends them (the History depth setting), so on a
+    small window the thread itself is what grows the
+    prompt turn over turn."""
+    prompt_estimate = estimate_prompt_tokens(messages)
+    thread_estimate = estimate_prompt_tokens(thread_messages) \
+        if thread_messages else 0
+    if capacity:
+        room = capacity - prompt_estimate - WINDOW_MARGIN_TOKENS
+        effective = min(setting, room)
+    else:
+        room = None
+        effective = setting
+    budget = {"setting": setting, "effective": effective,
+              "capacity": capacity,
+              "promptEstimate": prompt_estimate,
+              "threadEstimate": thread_estimate}
+    refusal = None
+    if capacity and room < COMPLETION_FLOOR_TOKENS:
+        # The thread is named as the cause when it is one:
+        # without it, the same ask would leave at least
+        # the completion floor in the window.
+        thread_decisive = thread_estimate > 0 and (
+            capacity - (prompt_estimate - thread_estimate)
+            - WINDOW_MARGIN_TOKENS) >= COMPLETION_FLOOR_TOKENS
+        if thread_decisive:
+            refusal = ("ryd-chat: the context and thread "
+                       "total ~%d tokens of this model's "
+                       "%d-token window — the thread alone is "
+                       "~%d of them (History depth re-sends "
+                       "it with every ask); nothing useful "
+                       "remains for the answer — shorten the "
+                       "thread (History depth) or the ask."
+                       % (prompt_estimate, capacity,
+                          thread_estimate))
+        else:
+            refusal = ("ryd-chat: the context and thread "
+                       "total ~%d tokens of this model's "
+                       "%d-token window; nothing useful "
+                       "remains for the answer — shorten the "
+                       "ask or raise the window."
+                       % (prompt_estimate, capacity))
+    return budget, refusal
 
 
 def fetch_context(mode, history_depth):
@@ -428,7 +857,16 @@ def parse_sse(lines):
 
 
 class _StreamRefused(Exception):
-    pass
+    """The server would not stream: the status, and the
+    server's own words from the refusal body when it sent
+    any (forma-chat's shape). The caller retries whole;
+    if that send is refused too, its HTTPError surfaces
+    the words in the failure line."""
+
+    def __init__(self, status, words=""):
+        super().__init__(status, words)
+        self.status = status
+        self.words = words
 
 
 def ask_streaming(port, model, messages, max_tokens):
@@ -444,8 +882,9 @@ def ask_streaming(port, model, messages, max_tokens):
                      headers={"Content-Type": "application/json"})
         resp = conn.getresponse()
         if resp.status != 200:
-            resp.read()
-            raise _StreamRefused("server answered HTTP %d" % resp.status)
+            raw = resp.read().decode("utf-8", "replace")
+            raise _StreamRefused(resp.status,
+                                 server_error_text(raw))
         content_parts, reasoning_parts = [], []
         finish = usage = None
 
@@ -534,7 +973,8 @@ def run_turn(mode, message, arg_port, seed=False):
                          "the chat talks to the running local model, "
                          "it does not start one."})
         return 0
-    model = fetch_model(port)
+    card = fetch_model_card(port)
+    model = str(card["id"]) if card else None
     if not model:
         emit({"event": "error",
               "message": "ryd-chat: no model answering on port %d — "
@@ -542,23 +982,54 @@ def run_turn(mode, message, arg_port, seed=False):
                          "it from the Tessera panel, then send again."
                          % port})
         return 0
+    capacity = model_capacity(card)
     block = fetch_context(mode, settings["historyDepth"])
     if not block.get("ok"):
         emit({"event": "error",
               "message": "ryd-chat: " + (block.get("error")
                                          or "context unavailable.")})
         return 0
-    emit({"event": "meta", "model": model, "mode": mode})
     messages = build_messages(block, mode, message)
+    # The budget: the panel setting is the operator's
+    # ceiling; the lane's own report (the model card read
+    # above) may state the model's capacity — its whole
+    # context window, against which the lane validates
+    # prompt + completion. The effective completion budget
+    # is what the prompt this turn actually sends leaves in
+    # that window, computed BEFORE the send — never by
+    # retrying smaller after a refusal. A lane that reports
+    # no capacity keeps the setting whole (the prompt
+    # estimate is still recorded). When the prompt alone
+    # leaves less than the completion floor, the turn
+    # refuses here: no POST is made, the reason carries
+    # the numbers, and nothing is appended (this verb's
+    # standing failure shape).
+    thread_messages = (block.get("history") or []) \
+        if mode == "drive" else []
+    budget, refusal = window_budget(messages,
+                                    settings["maxTokens"],
+                                    capacity, thread_messages)
+    emit({"event": "meta", "model": model, "mode": mode,
+          "budget": budget})
+    if refusal:
+        emit({"event": "error", "budget": budget,
+              "message": refusal})
+        return 0
+    effective = budget["effective"]
     try:
         reply, finish, usage = ask_streaming(
-            port, model, messages, settings["maxTokens"])
+            port, model, messages, effective)
     except _StreamRefused:
         try:
             reply, finish, usage = ask_whole(
-                port, model, messages, settings["maxTokens"])
+                port, model, messages, effective)
             if reply:
                 emit({"event": "delta", "text": reply})
+        except urllib.error.HTTPError as exc:
+            emit({"event": "error",
+                  "message": "ryd-chat: the model did not answer "
+                             "(%s)." % http_error_line(exc)})
+            return 0
         except (OSError, ValueError) as exc:
             emit({"event": "error",
                   "message": "ryd-chat: the model did not answer "
@@ -582,13 +1053,16 @@ def run_turn(mode, message, arg_port, seed=False):
     if seed:
         append_record("note", "intake started",
                       {"text": INTAKE_NOTE, "surface": "ryd"})
+    infomarchy = record_infomarchy_usage(model, usage, budget)
     append_record("chat", "chat · " + mode, {
         "mode": mode, "model": model, "prompt": message,
         "reply": reply, "surface": "ryd",
         "seed": bool(seed), "proposal": proposal,
+        "budget": budget, "infomarchy": infomarchy,
     })
     emit({"event": "done", "reply": reply, "finish": finish,
-          "usage": usage, "proposal": proposal})
+          "usage": usage, "proposal": proposal, "budget": budget,
+          "infomarchy": infomarchy})
     return 0
 
 

@@ -17,9 +17,11 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -115,7 +117,16 @@ class FakeTessera(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-class ChatCase(unittest.TestCase):
+class ChatSetup:
+    """The fixture machinery shared by the chat cases:
+    isolated state, a fake engine + probe, a stub lane of
+    the case's handler class. Carries no tests of its own —
+    the window cases below reuse the setup against lanes
+    with the box's window behavior without re-running this
+    class's whole test set against them."""
+
+    handler = FakeTessera
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="ryd-chat-"))
         self.home = self.tmp / "state-home"
@@ -141,7 +152,8 @@ class ChatCase(unittest.TestCase):
         FakeTessera.bodies = []
         FakeTessera.reply_text = "Hello world"
         FakeTessera.refuse_stream = False
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeTessera)
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0),
+                                          self.handler)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever,
                          daemon=True).start()
@@ -170,6 +182,9 @@ class ChatCase(unittest.TestCase):
 
     def last_body(self):
         return FakeTessera.bodies[-1]
+
+
+class ChatCase(ChatSetup, unittest.TestCase):
 
     # ------------------------------------------------------
     def test_ask_mode_counts_only_no_history(self):
@@ -461,6 +476,408 @@ class AdapterCase(unittest.TestCase):
         out = subprocess.run([self.script, "bogus"], env=self.env,
                              capture_output=True, text=True)
         self.assertEqual(out.returncode, 2)
+
+
+class WindowLaneMixin:
+    """A lane with the founder's box's exact validation
+    (forma-chat's fixture shape): the model card reports
+    max_model_len = the window, and a POST is refused 400
+    when prompt + completion exceeds the window — the
+    prompt counted from the messages as received (content
+    chars over the same 4 chars/token), the refusal in the
+    server's own sentence. With always_refuse set, every
+    POST is refused with that sentence."""
+
+    window = 4096
+    always_refuse = False
+    posts = 0
+    last_refusal = None
+
+    def do_GET(self):
+        if self.path == "/v1/models":
+            self._send_json({"data": [{
+                "id": "fake-model-1",
+                "max_model_len": self.window}]})
+            return
+        FakeTessera.do_GET(self)
+
+    def do_POST(self):
+        WindowLaneMixin.posts += 1
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length)
+        body = json.loads(raw or b"{}")
+        chars = sum(len(m.get("content") or "")
+                    for m in body.get("messages") or [])
+        prompt_tokens = -(-chars // 4)
+        completion = body.get("max_tokens") or 0
+        if self.always_refuse \
+                or prompt_tokens + completion > self.window:
+            message = ("This model's maximum context length "
+                       "is %d tokens. However, you requested "
+                       "%d tokens (%d in the messages, %d in "
+                       "the completion). Please reduce the "
+                       "length of the messages or completion."
+                       % (self.window,
+                          prompt_tokens + completion,
+                          prompt_tokens, completion))
+            WindowLaneMixin.last_refusal = message
+            data = json.dumps({"error": {
+                "message": message,
+                "type": "invalid_request_error"}}).encode("utf-8")
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        self.rfile = io.BytesIO(raw)
+        FakeTessera.do_POST(self)
+
+
+class FakeTesseraWindow(WindowLaneMixin, FakeTessera):
+    """The box's lane: window 4096."""
+
+
+class FakeTesseraRefusing(WindowLaneMixin, FakeTessera):
+    """Window 4096 on the card; every POST refused anyway."""
+
+    always_refuse = True
+
+
+class WindowChatCase(ChatSetup, unittest.TestCase):
+    handler = FakeTesseraWindow
+
+    def setUp(self):
+        super().setUp()
+        WindowLaneMixin.posts = 0
+        WindowLaneMixin.last_refusal = None
+
+    def set_settings(self, **kw):
+        chat.ui_state_file().write_text(json.dumps(kw))
+
+
+class TestWindowClamp(WindowChatCase):
+    """Fixture: the founder's configuration — max tokens
+    8192 against the box's 4096 window. The ask succeeds
+    because the completion budget is computed against what
+    the prompt leaves: effective = window - prompt
+    estimate - margin, recorded in the budget on meta /
+    done / the chat record."""
+
+    def test_8192_setting_clamps_and_succeeds(self):
+        self.set_settings(maxTokens=8192, historyDepth=8)
+        events = self.ask("what needs me?")
+        self.assertEqual(events[0]["event"], "meta")
+        budget = events[0]["budget"]
+        self.assertEqual(budget["setting"], 8192)
+        self.assertEqual(budget["capacity"], 4096)
+        self.assertEqual(budget["threadEstimate"], 0)
+        self.assertLess(budget["effective"], 8192)
+        body = self.last_body()
+        prompt_estimate = chat.estimate_prompt_tokens(
+            body["messages"])
+        self.assertEqual(budget["promptEstimate"], prompt_estimate)
+        self.assertEqual(budget["effective"],
+                         4096 - prompt_estimate
+                         - chat.WINDOW_MARGIN_TOKENS)
+        self.assertEqual(body["max_tokens"], budget["effective"])
+        self.assertEqual(events[-1]["event"], "done")
+        self.assertEqual(events[-1]["budget"], budget)
+        record = self.thread_records()[-1]
+        self.assertEqual(record["body"]["budget"], budget)
+
+
+class TestWindowThreadRefusal(WindowChatCase):
+    """Fixture: drive mode, history depth 8, a thread of
+    huge replies — the re-sent thread alone overflows the
+    4096 window. The turn refuses BEFORE any send: zero
+    POSTs reach the lane, the reason carries the numbers
+    and names the thread's share, and nothing is appended."""
+
+    def test_unfittable_drive_ask_refuses_pre_send(self):
+        self.set_settings(maxTokens=8192, historyDepth=8)
+        for i in range(8):
+            chat.append_record("chat", "chat · drive", {
+                "mode": "drive", "model": "fake-model-1",
+                "prompt": "earlier ask %d" % i,
+                "reply": "r" * 20000,
+                "surface": "ryd", "seed": False, "proposal": None})
+        before = len(self.thread_records())
+        events = self.ask("--drive", "keep going")
+        self.assertEqual([e["event"] for e in events],
+                         ["meta", "error"])
+        budget = events[-1]["budget"]
+        self.assertEqual(budget["capacity"], 4096)
+        self.assertGreater(budget["promptEstimate"], 4096)
+        self.assertGreater(budget["threadEstimate"], 0)
+        message = events[-1]["message"]
+        self.assertIn("4096-token window", message)
+        self.assertIn("the thread alone is ~%d of them"
+                      % budget["threadEstimate"], message)
+        self.assertIn("History depth", message)
+        self.assertEqual(WindowLaneMixin.posts, 0)
+        self.assertEqual(len(self.thread_records()), before)
+
+
+class TestServerWordsSurface(WindowChatCase):
+    """Fixture: a lane that 400s despite the clamp. The
+    failure line carries the server's own sentence
+    verbatim — never the bare "HTTP Error 400: Bad
+    Request"."""
+
+    handler = FakeTesseraRefusing
+
+    def test_400_body_text_in_failure_line_verbatim(self):
+        events = self.ask("what needs me?")
+        self.assertEqual(events[-1]["event"], "error")
+        message = events[-1]["message"]
+        self.assertIn("ryd-chat: the model did not answer",
+                      message)
+        self.assertIn("HTTP 400", message)
+        self.assertIn(WindowLaneMixin.last_refusal, message)
+        self.assertNotIn("Bad Request", message)
+
+
+class UsageTessera(FakeTessera):
+    """The fake lane, reporting OpenAI-shaped usage on the
+    streaming path (a usage chunk ahead of [DONE]) — forma's
+    UsageTessera shape, this tree's handler idiom."""
+
+    usage_payload = {"prompt_tokens": 700,
+                     "completion_tokens": 300,
+                     "total_tokens": 1000}
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(length) or b"{}")
+        FakeTessera.bodies.append(body)
+        if not body.get("stream"):
+            self._send_json({
+                "choices": [{"message": {"content": FakeTessera.reply_text},
+                             "finish_reason": "stop"}],
+                "usage": dict(self.usage_payload)})
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        chunk = {"choices": [{"delta": {"content": FakeTessera.reply_text},
+                              "finish_reason": None}]}
+        self.wfile.write(("data: " + json.dumps(chunk)
+                          + "\n\n").encode("utf-8"))
+        usage_chunk = {"choices": [{"delta": {},
+                                    "finish_reason": "stop"}],
+                       "usage": dict(self.usage_payload)}
+        self.wfile.write(("data: " + json.dumps(usage_chunk)
+                          + "\n\n").encode("utf-8"))
+        self.wfile.write(b"data: [DONE]\n\n")
+        self.wfile.flush()
+
+
+class UsageWindowTessera(UsageTessera):
+    """UsageTessera whose model card states the window
+    (max_model_len, the box's shape): the ask's budget gains
+    a capacity, so the projection can carry window pressure
+    beside the totals (phase 4, SOM-DOC-11071)."""
+
+    window = 4096
+
+    def do_GET(self):
+        if self.path == "/v1/models":
+            self._send_json({"data": [{
+                "id": "fake-model-1",
+                "max_model_len": self.window}]})
+            return
+        FakeTessera.do_GET(self)
+
+
+class InfomarchyUsageCase(ChatSetup, unittest.TestCase):
+    """The token tie-in (SOM-DOC-11071 phase 4): a completed
+    ask folds its lane usage into the projection Infomarchy's
+    collector reads — <XDG_STATE_HOME>/omarchy/agents/usage/
+    somacomarchy-ryd.json, normalizeUsage's shape — behind
+    the tracker's presence. Absent tracker: the ask is
+    unaffected and the skip is receipted on the record."""
+
+    handler = UsageTessera
+
+    def setUp(self):
+        super().setUp()
+        self.config_home = self.tmp / "config-home"
+        self.config_patch = mock.patch.dict(
+            os.environ, {"XDG_CONFIG_HOME": str(self.config_home)})
+        self.config_patch.start()
+        self.addCleanup(self.config_patch.stop)
+        self.usage_file = (self.home / "omarchy" / "agents" / "usage"
+                           / "somacomarchy-ryd.json")
+
+    def seat_tracker(self):
+        (self.config_home / "omarchy" / "plugins"
+         / "nixfred.infomarchy").mkdir(parents=True)
+
+    def projection(self):
+        return json.loads(self.usage_file.read_text())
+
+    def test_completed_ask_writes_the_projection(self):
+        self.seat_tracker()
+        events = self.ask("what needs me?")
+        done = events[-1]
+        self.assertEqual(done["event"], "done")
+        receipt = done["infomarchy"]
+        self.assertTrue(receipt["written"], receipt)
+        self.assertEqual(receipt["inputTokens"], 700)
+        self.assertEqual(receipt["outputTokens"], 300)
+        proj = self.projection()
+        self.assertEqual(proj["id"], "somacomarchy-ryd")
+        self.assertEqual(proj["name"], "RYD chat")
+        self.assertEqual(proj["todayPrompts"], 1)
+        self.assertEqual(proj["totalPrompts"], 1)
+        self.assertEqual(proj["todayTotalTokens"], 1000)
+        self.assertEqual(proj["todayTokensByModel"],
+                         {"fake-model-1": 1000})
+        self.assertEqual(proj["modelUsage"], {"fake-model-1": {
+            "inputTokens": 700, "outputTokens": 300,
+            "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 0}})
+        today = time.strftime("%Y-%m-%d", time.localtime())
+        self.assertEqual(proj["recentDays"],
+                         [{"date": today, "messageCount": 1000}])
+        # The receipt rides the persisted thread record too.
+        self.assertEqual(self.thread_records()[-1]["body"]["infomarchy"],
+                         receipt)
+
+    def test_asks_accumulate(self):
+        self.seat_tracker()
+        self.ask("one")
+        self.ask("two")
+        proj = self.projection()
+        self.assertEqual(proj["totalPrompts"], 2)
+        self.assertEqual(proj["todayTotalTokens"], 2000)
+        self.assertEqual(
+            proj["modelUsage"]["fake-model-1"]["inputTokens"], 1400)
+        self.assertEqual(
+            proj["modelUsage"]["fake-model-1"]["outputTokens"], 600)
+
+    def test_absent_tracker_skips_and_receipts(self):
+        events = self.ask("what needs me?")
+        done = events[-1]
+        self.assertEqual(done["event"], "done")
+        self.assertEqual(done["infomarchy"],
+                         {"written": False,
+                          "reason": "tracker absent"})
+        self.assertFalse(self.usage_file.exists())
+        self.assertEqual(
+            self.thread_records()[-1]["body"]["infomarchy"],
+            {"written": False, "reason": "tracker absent"})
+
+
+class InfomarchyPressureCase(InfomarchyUsageCase):
+    """Window pressure on the desk: the projection states
+    the last ask's prompt share of the model's window as a
+    limits[] meter, and usageStatusText carries the three
+    numbers — prompt estimate, window, answer budget."""
+
+    handler = UsageWindowTessera
+
+    def test_projection_carries_window_pressure(self):
+        self.seat_tracker()
+        events = self.ask("what needs me?")
+        done = events[-1]
+        self.assertEqual(done["event"], "done")
+        budget = done["budget"]
+        self.assertEqual(budget["capacity"], 4096)
+        pest = budget["promptEstimate"]
+        eff = budget["effective"]
+        self.assertEqual(eff, 4096 - pest - chat.WINDOW_MARGIN_TOKENS)
+        receipt = done["infomarchy"]
+        self.assertTrue(receipt["written"], receipt)
+        self.assertEqual(receipt["pressure"], {
+            "promptEstimate": pest, "capacity": 4096,
+            "effective": eff})
+        proj = self.projection()
+        self.assertEqual(proj["limits"], [{
+            "label": "WINDOW · fake-model-1",
+            "percent": round(pest / 4096, 4),
+            "resetsAt": ""}])
+        self.assertEqual(
+            proj["usageStatusText"],
+            "last ask prompt ~%s of 4,096 window · answer "
+            "budget %s · local lane totals, not subscription "
+            "limits" % (format(pest, ","), format(eff, ",")))
+        self.assertLessEqual(len(proj["usageStatusText"]), 160)
+
+    def test_real_collector_reads_the_projection(self):
+        repo = os.environ.get(
+            "INFOMARCHY_REPO",
+            os.path.expanduser(
+                "~/workspace/harvest/infomarchy/pin-13cc1f9"))
+        bun = shutil.which("bun") or "/opt/hatch-image/bin/bun"
+        if not os.path.isfile(bun) or not os.path.isfile(
+                os.path.join(repo, "collector.ts")):
+            self.skipTest("the real Infomarchy collector is not "
+                          "on this machine (bun + repo required)")
+        self.seat_tracker()
+        events = self.ask("what needs me?")
+        budget = events[-1]["budget"]
+        pest = budget["promptEstimate"]
+        proj = self.projection()
+        home = self.tmp / "collector-home"
+        home.mkdir()
+        env = dict(os.environ)
+        env.update({
+            "HOME": str(home), "XDG_STATE_HOME": str(self.home),
+            "PATH": os.pathsep.join(
+                [os.path.dirname(bun), "/usr/bin", "/bin"]),
+            "INFOMARCHY_SKIP_GITHUB": "1",
+            "INFOMARCHY_SKIP_GIT_REFRESH": "1",
+            "INFOMARCHY_SKIP_EXTERNAL_IP": "1"})
+        out = subprocess.run(
+            [bun, "--preload",
+             os.path.join(repo, "tests", "collector-offline.ts"),
+             os.path.join(repo, "collector.ts"), "--id", "bg"],
+            capture_output=True, text=True, timeout=180, env=env)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        frames = [json.loads(line) for line in
+                  out.stdout.splitlines() if line.strip()]
+        snapshot = json.loads("".join(
+            f.get("data", "") for f in frames
+            if f.get("type") == "chunk"))
+        row = snapshot["ai"]["usage"]["somacomarchy-ryd"]
+        self.assertEqual(row["name"], "RYD chat")
+        self.assertTrue(row["hasTokenData"])
+        self.assertEqual(row["models"][0]["id"], "fake-model-1")
+        self.assertEqual(row["models"][0]["lifetimeTokens"], 1000)
+        self.assertEqual(row["models"][0]["todayTokens"], 1000)
+        self.assertEqual(len(row["limits"]), 1)
+        limit = row["limits"][0]
+        self.assertEqual(limit["label"], "WINDOW · fake-model-1")
+        self.assertAlmostEqual(limit["percent"], pest / 4096,
+                               places=3)
+        self.assertEqual(row["usageStatusText"],
+                         proj["usageStatusText"])
+        self.assertIn("of 4,096 window", row["usageStatusText"])
+
+
+class InfomarchyNoWindowCase(InfomarchyUsageCase):
+    """The plain lane reports no capacity: the projection
+    keeps the totals-only shape — no window meter, no
+    pressure in the receipt or the status text."""
+
+    handler = UsageTessera
+
+    def test_no_window_no_pressure(self):
+        self.seat_tracker()
+        events = self.ask("what needs me?")
+        done = events[-1]
+        self.assertIsNone(done["budget"]["capacity"])
+        receipt = done["infomarchy"]
+        self.assertTrue(receipt["written"], receipt)
+        self.assertNotIn("pressure", receipt)
+        proj = self.projection()
+        self.assertEqual(proj["limits"], [])
+        self.assertEqual(
+            proj["usageStatusText"],
+            "local session totals from the Tessera lane; "
+            "not subscription limits")
 
 
 if __name__ == "__main__":

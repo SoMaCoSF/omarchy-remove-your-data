@@ -27,12 +27,31 @@ The server is the Tessera plugin's: tesserax serving on 127.0.0.1
 with a kernel-assigned port written to the tessera state dir's port
 file. The model name is read from GET /v1/models; it is never
 invented here.
+
+The ask's generation budget (v0.5.4, forma-chat's window
+arithmetic, SOM-DOC-11018's shared shape — not a second
+arithmetic): this verb's ceiling is ASK_MAX_TOKENS, but the model
+card from GET /v1/models may state the model's capacity —
+tesserax reports max_model_len — and that capacity is the model's
+whole CONTEXT WINDOW, against which the lane validates prompt +
+completion. The prompt this ask actually sends is estimated by
+estimate_prompt_tokens (a chars-per-token estimator — the lane
+exposes no tokenize/count route), and the effective budget is
+min(ASK_MAX_TOKENS, capacity - prompt_estimate -
+WINDOW_MARGIN_TOKENS). When the prompt alone leaves less than
+COMPLETION_FLOOR_TOKENS for the answer, the ask refuses BEFORE
+the send — no POST is made — with the reason in numbers. When
+the lane reports no capacity the ceiling goes whole. And a
+server refusal after a send surfaces the server's own words
+from its error body — never the bare "HTTP Error 400: Bad
+Request" when the server explained itself.
 """
 
 import json
 import os
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -40,6 +59,34 @@ STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
 RYD_STATE = STATE / "remove-your-data"
 TESSERA_STATE = STATE / "tessera"
 TIMEOUT_S = 600
+
+# This verb's own completion ceiling (the one-shot shape it has
+# always carried), before the window arithmetic below.
+ASK_MAX_TOKENS = 2048
+# The lane's reported capacity: field spellings a model card
+# may state its limit under (max_model_len is the tesserax
+# card's own, exercised live). The ask clamps to the smallest
+# stated limit; no stated limit, no clamp. (forma-chat carries
+# the same list in its own words — one arithmetic, fleet-wide.)
+_CAPACITY_FIELDS = ("max_model_len", "max_tokens",
+                    "max_output_tokens",
+                    "max_completion_tokens",
+                    "max_context_length", "context_length",
+                    "context_window", "n_ctx")
+# A server's own words from an error body, quoted into the
+# failure line, are capped so a verbose body cannot flood
+# the panel.
+ERROR_TEXT_CAP = 300
+# The window arithmetic (see the module docstring): the
+# prompt estimate divides the serialized messages' length by
+# PROMPT_CHARS_PER_TOKEN; the completion must fit in what the
+# prompt leaves, less WINDOW_MARGIN_TOKENS of slack for
+# estimator error; and when less than COMPLETION_FLOOR_TOKENS
+# would remain for the answer, the ask refuses before any
+# send.
+PROMPT_CHARS_PER_TOKEN = 4
+WINDOW_MARGIN_TOKENS = 64
+COMPLETION_FLOOR_TOKENS = 256
 
 SYSTEM = """You are the local agent driving a remove-your-data campaign on this person's own machine. The engine is remove-your-data (Nick Newsom); you direct it through its ryd.py CLI and its dashboard. Laws you never break:
 - Nothing is ever sent by you or by the program. Filings, emails and forms are drafted; the person reads and sends them. Your output is a plan and drafts, never an act.
@@ -53,6 +100,84 @@ Answer plainly, in order, with the exact next actions. When given counts only, d
 def say_fail(msg: str) -> int:
     print(f"ryd-ask: {msg}")
     return 0
+
+
+def model_capacity(card):
+    """The capacity the lane reports for its model: the
+    smallest positive limit among the card's known
+    spellings (_CAPACITY_FIELDS), looked for on the card
+    and one level into its meta / limits objects. None
+    when the lane reports no limit — then the ask keeps
+    its ceiling whole."""
+    if not isinstance(card, dict):
+        return None
+    found = []
+    sources = [card]
+    for key in ("meta", "limits"):
+        sub = card.get(key)
+        if isinstance(sub, dict):
+            sources.append(sub)
+    for source in sources:
+        for field in _CAPACITY_FIELDS:
+            value = source.get(field)
+            if isinstance(value, int) \
+                    and not isinstance(value, bool) and value > 0:
+                found.append(value)
+    return min(found) if found else None
+
+
+def estimate_prompt_tokens(messages):
+    """The prompt estimate for the window arithmetic: the
+    messages the ask actually sends, serialized as they go
+    over the wire, divided by PROMPT_CHARS_PER_TOKEN (the
+    chars-per-token estimator — named here because the lane
+    exposes no tokenize/count route in the fleet contract,
+    so an estimate is what the arithmetic has; the margin
+    constant absorbs its error)."""
+    serialized = json.dumps(messages, ensure_ascii=False)
+    return -(-len(serialized) // PROMPT_CHARS_PER_TOKEN)
+
+
+def server_error_text(raw):
+    """The server's own words from an error body: an
+    OpenAI-shaped error object's message first, then a
+    string error, then a plain message / detail field,
+    then the body itself — capped at ERROR_TEXT_CAP.
+    Empty when the body carries nothing."""
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    payload = None
+    try:
+        payload = json.loads(text)
+    except ValueError:
+        payload = None
+    if isinstance(payload, dict):
+        error = payload.get("error")
+        if isinstance(error, dict) and error.get("message"):
+            return str(error["message"]).strip()[:ERROR_TEXT_CAP]
+        if isinstance(error, str) and error.strip():
+            return error.strip()[:ERROR_TEXT_CAP]
+        for key in ("message", "detail"):
+            if payload.get(key):
+                return str(payload[key]).strip()[:ERROR_TEXT_CAP]
+    return text[:ERROR_TEXT_CAP]
+
+
+def http_error_line(exc):
+    """The failure detail for an HTTPError: the status and
+    the server's own words from the body it sent — never
+    the bare reason phrase ("Bad Request") when the server
+    explained itself in the body."""
+    words = ""
+    try:
+        words = server_error_text(
+            exc.read().decode("utf-8", "replace"))
+    except (OSError, ValueError):
+        words = ""
+    if words:
+        return "HTTP %d: %s" % (exc.code, words)
+    return "HTTP %d" % exc.code
 
 
 def find_port(arg_port):
@@ -123,11 +248,13 @@ def main(argv):
     base = f"http://127.0.0.1:{port}"
     try:
         models = http_json(f"{base}/v1/models", timeout=3)
-        model = models["data"][0]["id"]
+        card = models["data"][0]
+        model = card["id"]
     except Exception:
         return say_fail(
             f"no model answering on port {port}. Is the Tessera server up?"
         )
+    capacity = model_capacity(card)
 
     counts = probe_counts()
     if counts is None:
@@ -152,16 +279,44 @@ def main(argv):
                      "the few actions that matter.")
     parts += ["", "Question:", question or default_q]
 
+    messages = [
+        {"role": "system", "content": SYSTEM},
+        {"role": "user", "content": "\n".join(parts)},
+    ]
+    # The budget: this verb's ceiling is the operator's
+    # intent; the lane's own report (the model card read
+    # above) may state the model's capacity — its whole
+    # context window, against which the lane validates
+    # prompt + completion. The effective budget is what the
+    # prompt this ask actually sends leaves in that window,
+    # computed BEFORE the send. When the prompt alone
+    # leaves less than the completion floor, the ask
+    # refuses here: no POST is made, and the reason carries
+    # the numbers.
+    prompt_estimate = estimate_prompt_tokens(messages)
+    if capacity:
+        room = capacity - prompt_estimate - WINDOW_MARGIN_TOKENS
+        effective = min(ASK_MAX_TOKENS, room)
+    else:
+        effective = ASK_MAX_TOKENS
+    if capacity and room < COMPLETION_FLOOR_TOKENS:
+        return say_fail(
+            f"the prompt alone is ~{prompt_estimate} tokens of this "
+            f"model's {capacity}-token window; nothing useful remains "
+            f"for the answer — ask something narrower."
+        )
     body = {
         "model": model,
-        "messages": [
-            {"role": "system", "content": SYSTEM},
-            {"role": "user", "content": "\n".join(parts)},
-        ],
-        "max_tokens": 2048,
+        "messages": messages,
+        "max_tokens": effective,
     }
     try:
         resp = http_json(f"{base}/v1/chat/completions", payload=body, timeout=TIMEOUT_S)
+    except urllib.error.HTTPError as exc:
+        return say_fail(f"the model did not answer ({http_error_line(exc)}).")
+    except Exception as exc:
+        return say_fail(f"the model did not answer ({exc}).")
+    try:
         text = resp["choices"][0]["message"]["content"].strip()
     except Exception as exc:
         return say_fail(f"the model did not answer ({exc}).")
