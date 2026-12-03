@@ -586,3 +586,46 @@ the docs are four files, ~1,200 lines, and do not belong in a
 - Committed locally on `imbuement-first-class` on top of
   627733d; NOT pushed (the branch push remains the founder's
   tap). Nothing touched the founder's box.
+
+## Landing — branch pushed (2026-12-02)
+
+On the founder's confirmation (19:15 PT), imbuement-first-class was pushed:
+origin head `d588d2c8781ee0e97ec0f2629ae154d2bb10a330` (git ls-remote
+verified), carrying 0763a6c (update contract) + 627733d (chat) + d588d2c
+(tabs + State + Docs). No new commits were made for the landing. (This
+append itself is a local record in the working tree and rides the branch's
+next commit.)
+
+## Container registration — v0.5.1 (2026-12-03, SOM-DOC-11054/11056)
+
+The panel now carries a `chat-surface.json` registration and a
+`Content.qml`, so the container can host it. The registration
+declares the surface's real chat shape — surface `ryd`, modes
+ask/drive, threadKey `ryd`, proposalKinds `engine-command` —
+and a container section: content `Content.qml`, capabilities
+detach + duplicate, and the full SOM-DOC-11058 key map.
+
+Two deliberate omissions, with their reasons:
+
+- **No adapter.** RYD's context adapter (`bin/ryd-chat-context`)
+  speaks the SOM-DOC-11017 wire shape ({system, context,
+  history}) to this panel's own embedded chat machinery. The
+  conversation hub's routed-adapter runner (surfacelib
+  `run_adapter`) reads the forma-precedent block shape; RYD's
+  adapter answers no `block`, so declaring it would claim a
+  routed-chat capability the hub cannot actually use today.
+  The contained surface still gets the docked conversation
+  box (memory + history legs); routed RYD context rides a
+  later adapter-shape reconciliation, not a declaration.
+- **No artifacts, no `chat` capability.** This surface is the
+  restrictive pole (counts only); its files stay behind its
+  own panel, and the `chat` capability names hub-routable
+  adapters, which the point above declines.
+
+The contained seat renders the queue's counts, the engine's
+pin/patch standing, and the dashboard's state from the
+panel's own probe, and carries the one repeating act —
+`bin/ryd-next`, bound to Ctrl+N (it sends nothing; drafts
+wait for the person). Chat (ask/drive), intake, and the web
+dashboard stay standalone in v1 (CT20/OPEN-4). QML rendering
+UNVERIFIED until the box.

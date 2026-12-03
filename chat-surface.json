@@ -1,0 +1,60 @@
+{
+ "container": {
+  "capabilities": [
+   "detach",
+   "duplicate"
+  ],
+  "content": "Content.qml",
+  "keys": [
+   {
+    "action": "bin/ryd-serve",
+    "gloss": "Start or stop the dashboard (ryd-serve start / stop)",
+    "key": "Ctrl+Shift+D",
+    "scope": "panel"
+   },
+   {
+    "action": "bin/ryd-next",
+    "gloss": "Run the next pass",
+    "key": "Ctrl+N",
+    "scope": "panel"
+   },
+   {
+    "action": "bin/ryd-remind",
+    "gloss": "Run the reminder check",
+    "key": "Ctrl+Shift+R",
+    "scope": "panel"
+   },
+   {
+    "action": "bin/ryd-ask",
+    "gloss": "Ask Tessera",
+    "key": "Ctrl+Return",
+    "scope": "panel"
+   },
+   {
+    "action": "bin/ryd-update-check",
+    "context": "Updates (State) seat",
+    "gloss": "Check for a panel update",
+    "key": "Ctrl+U",
+    "scope": "panel"
+   },
+   {
+    "action": "bin/ryd-update",
+    "context": "Updates (State) seat",
+    "gloss": "Apply the panel update",
+    "key": "Ctrl+Shift+U",
+    "scope": "panel"
+   }
+  ]
+ },
+ "description": "the data-broker removal campaign: statutory clocks, the queue that needs the person, and what is gone \u2014 counts only, never a name (SOM-DOC-11017)",
+ "displayName": "Remove Your Data",
+ "modes": [
+  "ask",
+  "drive"
+ ],
+ "proposalKinds": [
+  "engine-command"
+ ],
+ "surface": "ryd",
+ "threadKey": "ryd"
+}
