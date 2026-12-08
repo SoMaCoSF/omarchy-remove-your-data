@@ -189,7 +189,18 @@ nothing else. DROP state is the founder's, undisturbed.
 - **The writer is a program, not a daemon.** It runs where the
   maintainer runs it and installs no scheduler; the cadence choice
   is the operator's, like ryd-sync's.
-- **The box slurps on its own cadence.** OMEN-02's local chain
-  stood at 647 at the after-probe; its `ryd-sync` pulls record 648
-  by the designed client path. Panel rendering of the new writer
-  line is the founder's grade, UNVERIFIED from here.
+- **Box landing, with one friction.** OMEN-02 updated 0.5.8 →
+  0.5.9 through `ryd-plugin-update`; its `ryd-sync` reads "in
+  sync" at 648 and its probe carries the writer block with the
+  case still at 2 requests, intake complete. The first update
+  attempt failed at fetch: the box's working copy of
+  `registry/records.jsonl` was its own uncommitted SOM-DOC-11147
+  slurp, which blocks a fast-forward. Before touching it, the
+  copy was proven byte-identical to the repo chain's first 647
+  lines (sha256 `5335785f…` both ways — the same hash as this
+  build's BEFORE snapshot), so checking it out lost nothing and
+  the re-run landed clean. Standing friction, named: any install
+  whose local chain has slurped ahead of its checkout will meet
+  this until the update path learns to make that comparison
+  itself. Panel rendering of the new writer line is the founder's
+  grade, UNVERIFIED from here.
