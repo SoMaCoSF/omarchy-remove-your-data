@@ -70,6 +70,20 @@ breadth, not a mapped opt-out path. The mirror carries all 647; the
 writer acceptance that loaded it ran through the Supabase Management
 API (no standing writer program exists — see BUILD-NOTE-11147.md).
 
+**Writer (SOM-DOC-11168, 2026-12-08):** the standing writer program
+now exists: `bin/ryd-writer`. It reconciles any interrupted decision
+from `registry/writer-log.jsonl`, validates each pending submission
+(public kind, payload whitelist, no submitted chain fields, the
+local-zone scan, slug shape and uniqueness, name, source citation,
+opt-out URL shape, status vocabulary — a `verified` claim is not
+honored from the anonymous inbox and enters as `untested`, with the
+downgrade recorded), mints accepted records PROVISIONAL through the
+substrate store, loads them into the mirror, and flips each inbox
+row with a `review` object carrying the outcome and, for rejects,
+the reason. It verifies the mirror head against the chain head
+before it reports, and a re-run over a decided inbox changes
+nothing. `--dry-run` reports decisions without writing.
+
 ## Submissions are live
 
 The mirror is live on Supabase and `registry/mirror.json` carries the

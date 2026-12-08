@@ -19,6 +19,9 @@ import Quickshell.Io
 // kind, and broker coverage in broker units — the graphical
 // Roster seat's data, still counts only.
 //
+// "writer" (SOM-DOC-11168) rides it too: the registry writer's
+// run tallies and last verified mirror count, counts only.
+//
 // The probe emits counts only. No broker name, no person, no identifier
 // ever crosses into QML: the panel renders the state of the removal
 // campaign, never its contents. A field the probe could not read stays
@@ -174,6 +177,25 @@ Item {
     ? Number(coverage.brokers_not_started || 0) : 0
   readonly property int requestsRecorded: coverage
     ? Number(coverage.requests_recorded || 0) : 0
+
+  // Writer views (SOM-DOC-11168): the registry writer's standing —
+  // runs, all-time accept/reject tallies, and the mirror count the
+  // last run verified. Counts and a timestamp only, like everything
+  // the probe carries; a field the probe could not read stays null.
+  readonly property var writer: status && status.writer
+    ? status.writer : null
+  readonly property int writerRuns: writer
+    ? Number(writer.runs || 0) : 0
+  readonly property int writerAccepted: writer
+    ? Number(writer.accepted_total || 0) : 0
+  readonly property int writerRejected: writer
+    ? Number(writer.rejected_total || 0) : 0
+  readonly property string writerLastRun: writer && writer.last_run
+    ? String(writer.last_run) : ""
+  readonly property var writerMirror: writer
+    && writer.mirror_records !== null
+    && writer.mirror_records !== undefined
+    ? Number(writer.mirror_records) : null
 
   // Footprint views (SOM-DOC-11040, panel standard ST3): the
   // state dir and the byte sizes of its named contents; a size

@@ -1,0 +1,618 @@
+#!/usr/bin/env python3
+# Ghost Catalog: SOM-DOC-11168 | somacomarchy.removeyourdata | SoMaCoSF
+# somacomarchy.removeyourdata writer: the registry writer program
+# (registry/README.md, SOM-DOC-10975; built SOM-DOC-11168).
+#
+# The README's flow is inbox -> writer -> chain -> mirror. The inbox
+# (bin/ryd-submit, public publishable key, insert-only) and the client
+# half (bin/ryd-sync) shipped with the registry; the writer did not —
+# acceptance was a manual act through the Supabase Management API
+# (SOM-DOC-11147). This program is that act, made durable:
+#
+#   1. RECONCILE: every decision already in registry/writer-log.jsonl
+#      is checked against the mirror and the inbox; a record the
+#      mirror lacks is loaded, a status the inbox lacks is flipped.
+#      An interrupted run resumes here instead of double-minting.
+#   2. DECIDE: each pending submission, oldest first, is validated
+#      (see validate(): public kind, payload whitelist, no chain
+#      fields, local-zone scan, slug shape + uniqueness, name,
+#      source citation, opt-out URL shape, status vocabulary).
+#      Accept mints a PROVISIONAL broker record through the
+#      substrate's hash-chained store, loads it into the mirror's
+#      registry_records, and flips the inbox row to accepted with a
+#      review object. Reject flips the row to rejected with the
+#      reason in the review object. Nothing is decided silently:
+#      every decision lands in the writer log and on the row.
+#   3. VERIFY: the mirror head (registry_head, read with the public
+#      publishable key, the ryd-sync way) must equal the local chain
+#      head, in count and hash, or the run reports the divergence.
+#
+# Idempotent: a re-run over a decided inbox changes nothing — the
+# reconcile finds every step already done and the pending set is
+# empty. --dry-run validates and reports without writing anything.
+#
+# Transport: the Management API is reached through the custom.supabase
+# connector helper (sb.py), the documented writer path — never the
+# publishable key, which is insert-only by RLS. Test seam:
+# --transport-file PATH (or RYD_WRITER_TRANSPORT_FILE) runs the whole
+# program against a JSON fixture state instead of Supabase:
+#   {"submissions": [{id, submitted_at, kind, slug, payload,
+#                     evidence, status, review}, ...],
+#    "registry_records": [{seq, uuid, prev_hash, hash, record}, ...]}
+# Everything downstream of the transport is the production code path.
+#
+# Output contract (the ryd-sync rule): counts, slugs, and hashes only.
+# Payload contents are never printed; the registry holds brokers only,
+# and the exclusion rule stands — a submission carrying anything that
+# reads as a person is rejected by the local-zone scan, not filed.
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PLUGIN = HERE.parent
+REGISTRY = PLUGIN / "registry"
+RECORDS = REGISTRY / "records.jsonl"
+MANIFEST = REGISTRY / "MANIFEST.json"
+WRITER_LOG = REGISTRY / "writer-log.jsonl"
+MIRROR_CFG = REGISTRY / "mirror.json"
+SB = Path.home() / "workspace" / "custom-connectors" / "custom.supabase" / "bin" / "sb.py"
+PROJECT_REF = "bqhjnlsftaiwwrhoxgfe"
+STAMP = "SOM-DOC-11168"
+
+sys.path.insert(0, str(Path.home() / "workspace" / "substrate"))
+import substrate as S  # noqa: E402
+
+sys.path.insert(0, str(PLUGIN / "lib"))
+import ryd_identity as R  # noqa: E402
+
+LANE = {
+    "id": "ryd-broker",
+    "type": "0x520",
+    "type_name": "RYD broker (registry entity)",
+    "ns": {"fold": "canonical", "kind": "fnv1a12", "label": "ryd:broker"},
+    "tail": "sha256-low42",
+    "status": "PROVISIONAL",
+}
+
+CHAIN_FIELDS = ("prev", "hash", "uuid")
+PAYLOAD_KEYS = set(R.SUBMISSION_PAYLOAD_KEYS) | {"submission_uuid"}
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}$")
+STATUS_CLAIM_RE = re.compile(r"^[a-z][a-z0-9 /_-]{0,39}$")
+
+
+def canon(obj) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False)
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def read_log(path: Path) -> list:
+    if not path.exists():
+        return []
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for ln in f:
+            if ln.strip():
+                out.append(json.loads(ln))
+    return out
+
+
+def append_log(path: Path, event: dict) -> None:
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(canon(event) + "\n")
+
+
+# ---------------------------------------------------------------------------
+# Transports. One interface: pending ids, one-row fetch, record insert,
+# hash presence, status flip, mirror head. The production transport
+# speaks SQL through sb.py; the fixture transport speaks a JSON file.
+# ---------------------------------------------------------------------------
+
+def sql_str(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def sql_json(obj) -> str:
+    return sql_str(json.dumps(obj, ensure_ascii=False)) + "::jsonb"
+
+
+class ManagementTransport:
+    """Production: SQL through the custom.supabase helper (sb.py).
+    The Management API executes as the project postgres role; this is
+    the documented writer path. sb.py prints 'HTTP <status>' then the
+    JSON body (truncated at 6000 chars), so reads are kept small:
+    ids first, then one submission per query."""
+
+    def __init__(self, sb_path: Path = SB, ref: str = PROJECT_REF):
+        self.sb = str(sb_path)
+        self.ref = ref
+
+    def _query(self, sql: str) -> list:
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".sql", delete=False) as f:
+            f.write(sql)
+            path = f.name
+        try:
+            proc = subprocess.run(
+                [sys.executable, self.sb, "query", "--ref", self.ref,
+                 "--sql-file", path],
+                capture_output=True, text=True, timeout=120)
+        finally:
+            os.unlink(path)
+        out = proc.stdout or ""
+        first, _, rest = out.partition("\n")
+        if not first.startswith("HTTP "):
+            raise RuntimeError("sb.py: unexpected output: %s"
+                               % out[:200])
+        status = int(first.split()[1])
+        if status >= 300:
+            raise RuntimeError("Management API HTTP %d: %s"
+                               % (status, rest[:300]))
+        body = rest.strip()
+        if not body:
+            return []
+        rows = json.loads(body)
+        return rows if isinstance(rows, list) else []
+
+    def pending_ids(self) -> list:
+        rows = self._query(
+            "select id::text as id from public.submissions "
+            "where status = 'pending' order by submitted_at, id;")
+        return [r["id"] for r in rows]
+
+    def fetch_submission(self, sid: str) -> dict | None:
+        rows = self._query(
+            "select id::text as id, submitted_at::text as submitted_at, "
+            "kind, slug, payload, evidence, status "
+            "from public.submissions where id = %s;" % sql_str(sid))
+        return rows[0] if rows else None
+
+    def submission_status(self, sid: str) -> str | None:
+        rows = self._query(
+            "select status from public.submissions where id = %s;"
+            % sql_str(sid))
+        return rows[0]["status"] if rows else None
+
+    def insert_record(self, record: dict) -> int | None:
+        rows = self._query(
+            "insert into public.registry_records "
+            "(uuid, prev_hash, hash, record) values (%s, %s, %s, %s) "
+            "on conflict (hash) do nothing returning seq;"
+            % (sql_str(record["uuid"]), sql_str(record["prev"]),
+               sql_str(record["hash"]), sql_json(record)))
+        if rows:
+            return int(rows[0]["seq"])
+        got = self._query(
+            "select seq from public.registry_records where hash = %s;"
+            % sql_str(record["hash"]))
+        return int(got[0]["seq"]) if got else None
+
+    def mirror_has(self, hash_: str) -> bool:
+        rows = self._query(
+            "select 1 as one from public.registry_records "
+            "where hash = %s;" % sql_str(hash_))
+        return bool(rows)
+
+    def set_status(self, sid: str, status: str, review: dict) -> None:
+        self._query(
+            "update public.submissions set status = %s, review = %s "
+            "where id = %s;"
+            % (sql_str(status), sql_json(review), sql_str(sid)))
+
+    def mirror_head(self) -> dict:
+        with open(MIRROR_CFG, encoding="utf-8") as f:
+            cfg = json.load(f)
+        url = cfg["project_url"] + "/rest/v1/" + cfg["head_view"] + "?select=*"
+        req = urllib.request.Request(url)
+        req.add_header("apikey", cfg["publishable_key"])
+        req.add_header("Authorization", "Bearer " + cfg["publishable_key"])
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            rows = json.loads(resp.read())
+        row = rows[0]
+        return {"records": int(row["records"]),
+                "head_hash": row["head_hash"]}
+
+
+class FixtureTransport:
+    """Test seam: the whole Supabase side as one JSON state file,
+    rewritten atomically on each mutation."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        with open(self.path, encoding="utf-8") as f:
+            self.state = json.load(f)
+        self.state.setdefault("submissions", [])
+        self.state.setdefault("registry_records", [])
+
+    def _save(self) -> None:
+        tmp = self.path.with_suffix(self.path.suffix + ".tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(json.dumps(self.state, indent=1) + "\n")
+        os.replace(tmp, self.path)
+
+    def _row(self, sid: str) -> dict | None:
+        for row in self.state["submissions"]:
+            if row["id"] == sid:
+                return row
+        return None
+
+    def pending_ids(self) -> list:
+        rows = [r for r in self.state["submissions"]
+                if r.get("status") == "pending"]
+        rows.sort(key=lambda r: (r.get("submitted_at", ""), r["id"]))
+        return [r["id"] for r in rows]
+
+    def fetch_submission(self, sid: str) -> dict | None:
+        row = self._row(sid)
+        return dict(row) if row else None
+
+    def submission_status(self, sid: str) -> str | None:
+        row = self._row(sid)
+        return row.get("status") if row else None
+
+    def insert_record(self, record: dict) -> int | None:
+        for row in self.state["registry_records"]:
+            if row["hash"] == record["hash"]:
+                return int(row["seq"])
+        seq = max([int(r["seq"]) for r in self.state["registry_records"]],
+                  default=0) + 1
+        self.state["registry_records"].append({
+            "seq": seq, "uuid": record["uuid"],
+            "prev_hash": record["prev"], "hash": record["hash"],
+            "record": record})
+        self._save()
+        return seq
+
+    def mirror_has(self, hash_: str) -> bool:
+        return any(r["hash"] == hash_
+                   for r in self.state["registry_records"])
+
+    def set_status(self, sid: str, status: str, review: dict) -> None:
+        row = self._row(sid)
+        if row is None:
+            raise RuntimeError("fixture: no submission %s" % sid)
+        row["status"] = status
+        row["review"] = review
+        self._save()
+
+    def mirror_head(self) -> dict:
+        recs = self.state["registry_records"]
+        if not recs:
+            return {"records": 0, "head_hash": None}
+        top = max(recs, key=lambda r: int(r["seq"]))
+        return {"records": len(recs), "head_hash": top["hash"]}
+
+
+# ---------------------------------------------------------------------------
+# Validation. Returns (ok, reason, notes, status): a rejection is a
+# reason string; an acceptance may still carry notes (e.g. a
+# downgraded status claim) that land in the review object.
+# ---------------------------------------------------------------------------
+
+def validate(row: dict, slugs: dict, source_pins: set):
+    """Returns (ok, reason, notes, status). On acceptance, status is
+    the status the record enters with (a 'verified' claim is
+    downgraded to 'untested' with the downgrade in notes)."""
+    payload = row.get("payload")
+    slug = row.get("slug")
+    if row.get("kind") != "broker":
+        return False, ("kind %r does not mint broker records; the "
+                       "registry inbox takes broker intel only"
+                       % row.get("kind")), [], None
+    if not isinstance(payload, dict):
+        return False, "payload is not a JSON object", [], None
+    chained = [k for k in CHAIN_FIELDS if k in payload]
+    if chained:
+        return False, ("payload carries chain field(s) %s; chain "
+                       "linkage is writer-minted, never submitted"
+                       % ", ".join(sorted(chained))), [], None
+    extra = set(payload) - PAYLOAD_KEYS
+    if extra:
+        return False, ("payload key(s) %s are not broker intel"
+                       % ", ".join(sorted(extra))), [], None
+    core = {k: v for k, v in payload.items() if k != "submission_uuid"}
+    try:
+        R.build_submission_payload("broker", slug, core,
+                                   row.get("evidence"))
+    except R.PrivacyRefusal as e:
+        return False, ("local-zone scan refused the submission: %s"
+                       % e), [], None
+    if not slug or not SLUG_RE.fullmatch(str(slug).strip()):
+        return False, "slug missing or malformed", [], None
+    slug = str(slug).strip()
+    name = payload.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return False, "no broker name in payload", [], None
+    source = payload.get("source")
+    if not isinstance(source, str) or not source.strip():
+        return False, "no source citation in payload", [], None
+    optout = payload.get("optout_url") or ""
+    if not isinstance(optout, str):
+        return False, "optout_url is not a string", [], None
+    if optout and not optout.startswith(("http://", "https://")):
+        return False, "optout_url is not an http(s) URL", [], None
+    notes = []
+    claim = payload.get("status_claim")
+    if claim is None or claim == "":
+        status = "untested"
+    elif not isinstance(claim, str) or not STATUS_CLAIM_RE.fullmatch(claim):
+        return False, ("status_claim %r is outside the registry "
+                       "vocabulary" % (claim,)), [], None
+    elif claim == "verified":
+        # Verification is a trusted-source act; the inbox is
+        # anonymous. A verified claim enters as untested and the
+        # downgrade is recorded, never silent.
+        status = "untested"
+        notes.append("status_claim 'verified' not honored from the "
+                     "inbox; entered as 'untested'")
+    else:
+        status = claim
+    sub_uuid = payload.get("submission_uuid")
+    if sub_uuid and sub_uuid in source_pins:
+        return False, ("submission identity already in the chain "
+                       "(source_pin match); duplicate submission"), [], None
+    if slug in slugs:
+        return False, ("slug %r is already registered (seq %d); "
+                       "duplicate broker" % (slug, slugs[slug])), [], None
+    return True, None, notes, status
+
+
+def build_record(row: dict, status: str) -> dict:
+    payload = row["payload"]
+    content = {
+        "kind": "broker",
+        "slug": str(row["slug"]).strip(),
+        "name": payload["name"],
+        "status": status,
+        "optout_url": payload.get("optout_url") or "",
+        "source": payload["source"],
+    }
+    record = dict(content)
+    record.update({
+        "uuid": S.mint(LANE, ts_field=int(time.time()),
+                       fractal=S.fractal_pack(0, 0, 0), content=content),
+        "lane": "ryd-broker",
+        "provisional": True,
+        "source_pin": payload.get("submission_uuid") or row["id"],
+    })
+    return record
+
+
+def update_manifest(registry: Path, run_iso: str) -> dict:
+    lines = S.read_lines(str(registry / "records.jsonl"))
+    counts, failures = S.verify_chain_lines(lines)
+    mpath = registry / "MANIFEST.json"
+    manifest = json.loads(mpath.read_text(encoding="utf-8"))
+    manifest.update({
+        "records": len(lines),
+        "head_hash": json.loads(lines[-1])["hash"] if lines else None,
+        "chain": counts,
+        "chain_failures": failures,
+    })
+    manifest["writer"] = {"stamp": STAMP, "program": "bin/ryd-writer",
+                          "last_run": run_iso}
+    mpath.write_text(json.dumps(manifest, indent=2) + "\n",
+                     encoding="utf-8")
+    return manifest
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description="The registry writer: validate pending inbox "
+                    "submissions, accept into the hash chain and the "
+                    "mirror, reject with reasons. Idempotent.")
+    ap.add_argument("--registry-dir", default=str(REGISTRY),
+                    help="registry directory (default: the plugin's "
+                         "registry/)")
+    ap.add_argument("--transport-file",
+                    default=os.environ.get("RYD_WRITER_TRANSPORT_FILE"),
+                    help="run against a JSON fixture state instead of "
+                         "Supabase (test seam)")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="validate and report; write nothing")
+    ap.add_argument("--limit", type=int, default=None,
+                    help="decide at most N pending submissions")
+    args = ap.parse_args()
+
+    registry = Path(args.registry_dir)
+    records_path = registry / "records.jsonl"
+    log_path = registry / "writer-log.jsonl"
+    dry = args.dry_run
+
+    lines = S.read_lines(str(records_path))
+    counts, failures = S.verify_chain_lines(lines)
+    if failures:
+        print("local registry chain INVALID; refusing to write. "
+              "failures: %s" % "; ".join(failures))
+        return 1
+    records = [json.loads(ln) for ln in lines]
+    slugs = {r["slug"]: i + 1 for i, r in enumerate(records)}
+    source_pins = {r.get("source_pin") for r in records}
+    by_hash = {r["hash"]: r for r in records}
+    head = records[-1]["hash"] if records else None
+    print("chain: %d records, head %s, CHAIN %s HASH %s"
+          % (len(records), head, counts["CHAIN"], counts["HASH"]))
+
+    transport = (FixtureTransport(Path(args.transport_file))
+                 if args.transport_file else ManagementTransport())
+    log = read_log(log_path)
+    decided = {e["submission_id"]: e for e in log
+               if e.get("event") in ("accept", "reject")}
+
+    # Phase 1: reconcile — finish any interrupted decision.
+    repairs = 0
+    for sid, event in decided.items():
+        if event["event"] == "accept":
+            rec = by_hash.get(event["record_hash"])
+            if rec is None:
+                print("reconcile: submission %s accepted in the log "
+                      "but its record is not in the chain; refusing"
+                      % sid)
+                return 1
+            if not transport.mirror_has(rec["hash"]):
+                if dry:
+                    print("reconcile (dry): would load record %s "
+                          "into the mirror" % rec["hash"][:16])
+                else:
+                    transport.insert_record(rec)
+                    repairs += 1
+        want = "accepted" if event["event"] == "accept" else "rejected"
+        if transport.submission_status(sid) != want:
+            if dry:
+                print("reconcile (dry): would flip submission %s "
+                      "to %s" % (sid, want))
+            else:
+                review = {"writer": "ryd-writer", "stamp": STAMP,
+                          "decided_at": event["ts"], "outcome": want,
+                          "reconciled": True}
+                if want == "accepted":
+                    review["record_hash"] = event["record_hash"]
+                    review["record_seq"] = event["record_seq"]
+                else:
+                    review["reason"] = event["reason"]
+                transport.set_status(sid, want, review)
+                repairs += 1
+    if repairs:
+        print("reconcile: %d interrupted step(s) completed" % repairs)
+
+    # Phase 2: decide the pending set, oldest first.
+    pending = transport.pending_ids()
+    if args.limit is not None:
+        pending = pending[:args.limit]
+    print("inbox: %d pending" % len(pending))
+    accepted = rejected = 0
+    sim_slugs = dict(slugs)
+    sim_pins = set(source_pins)
+    transport_failed = None
+    for sid in pending:
+        try:
+            row = transport.fetch_submission(sid)
+        except RuntimeError as e:
+            transport_failed = e
+            print("  transport failure fetching %s: %s" % (sid, e))
+            break
+        if row is None:
+            print("  %s: vanished from the inbox; skipped" % sid)
+            continue
+        ok, reason, notes, status = validate(
+            row, sim_slugs if dry else slugs,
+            sim_pins if dry else source_pins)
+        if dry:
+            slug = row.get("slug")
+            if ok:
+                print("  %s slug %s: would ACCEPT" % (sid, slug))
+                sim_slugs[slug] = len(sim_slugs) + 1
+                su = (row.get("payload") or {}).get("submission_uuid")
+                if su:
+                    sim_pins.add(su)
+                accepted += 1
+            else:
+                print("  %s slug %s: would REJECT — %s"
+                      % (sid, slug, reason))
+                rejected += 1
+            continue
+        ts = now_iso()
+        try:
+            if not ok:
+                append_log(log_path, {"event": "reject", "ts": ts,
+                                      "submission_id": sid,
+                                      "slug": row.get("slug"),
+                                      "reason": reason})
+                transport.set_status(sid, "rejected", {
+                    "writer": "ryd-writer", "stamp": STAMP,
+                    "decided_at": ts, "outcome": "rejected",
+                    "reason": reason})
+                print("  %s slug %s: REJECTED — %s"
+                      % (sid, row.get("slug"), reason))
+                rejected += 1
+                continue
+            # Accept: mint through the substrate store, log the
+            # decision BEFORE the mirror load so a crash reconciles,
+            # then load and flip.
+            record = build_record(row, status)
+            # S.append seals a copy (prev + hash); the sealed line
+            # is the record of truth from here on.
+            record = json.loads(S.append(str(records_path), record))
+            seq_local = len(records) + 1
+            records.append(record)
+            slugs[record["slug"]] = seq_local
+            source_pins.add(record["source_pin"])
+            by_hash[record["hash"]] = record
+            head = record["hash"]
+            append_log(log_path, {"event": "accept", "ts": ts,
+                                  "submission_id": sid,
+                                  "slug": record["slug"],
+                                  "record_hash": record["hash"],
+                                  "record_seq": seq_local})
+            mirror_seq = transport.insert_record(record)
+            review = {"writer": "ryd-writer", "stamp": STAMP,
+                      "decided_at": ts, "outcome": "accepted",
+                      "record_hash": record["hash"],
+                      "record_seq": seq_local,
+                      "mirror_seq": mirror_seq}
+            if notes:
+                review["notes"] = notes
+            transport.set_status(sid, "accepted", review)
+            print("  %s slug %s: ACCEPTED — seq %d, hash %s"
+                  % (sid, record["slug"], seq_local,
+                     record["hash"][:16]))
+            accepted += 1
+        except RuntimeError as e:
+            # A transport failure mid-decision leaves every step
+            # taken so far in the writer log; the next run's
+            # reconcile finishes it. Stop deciding, verify, report.
+            transport_failed = e
+            print("  transport failure on %s: %s — stopping; "
+                  "re-run to reconcile" % (sid, e))
+            break
+
+    # The MANIFEST follows the chain head, not the accept count: a
+    # run that only reconciles an earlier accept still owes it.
+    if not dry:
+        try:
+            stored = json.loads((registry / "MANIFEST.json").read_text(
+                encoding="utf-8"))
+        except Exception:
+            stored = {}
+        if stored.get("head_hash") != head:
+            update_manifest(registry, now_iso())
+
+    # Phase 3: the mirror must agree with the chain.
+    remote = transport.mirror_head()
+    agree = (remote["records"] == len(records)
+             and remote["head_hash"] == head)
+    print("mirror: %d records, head %s — %s"
+          % (remote["records"], remote["head_hash"],
+             "agrees with the chain" if agree else "DIVERGED"))
+    if not dry:
+        append_log(log_path, {
+            "event": "run", "ts": now_iso(),
+            "pending_seen": len(pending), "accepted": accepted,
+            "rejected": rejected, "repairs": repairs,
+            "registry_records": len(records), "chain_head": head,
+            "mirror_records": remote["records"]})
+    print("writer run: %d accepted, %d rejected, %d repairs, "
+          "%d pending seen%s"
+          % (accepted, rejected, repairs, len(pending),
+             " (dry run — nothing written)" if dry else ""))
+    if transport_failed is not None:
+        print("run ended on a transport failure; state is logged "
+              "and consistent — re-run to reconcile")
+        return 1
+    return 0 if agree else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

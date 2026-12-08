@@ -32,6 +32,11 @@
 #    "coverage": {"brokers_total": int, "brokers_started": int,
 #                 "brokers_gone": int, "brokers_not_started": int,
 #                 "requests_recorded": int},
+#    "writer":  {"runs": int, "last_run": str|null,
+#                "accepted_total": int, "rejected_total": int,
+#                "last_run_accepted": int, "last_run_rejected": int,
+#                "mirror_records": int|null,
+#                "chain_head": str|null},
 #    "workspace": str}
 #
 # "footprint" (SOM-DOC-11040) feeds the panel's State tab (panel
@@ -45,6 +50,13 @@
 # read-only) plus identifier counts by kind, and the campaign's
 # spread across the minted broker registry in broker units. Same
 # counts-only rule: booleans and tallies, never a value.
+#
+# "writer" (SOM-DOC-11168) is the registry writer's standing, read
+# from registry/writer-log.jsonl beside the chain: how many runs,
+# when the last one landed, its accept/reject tallies and all-time
+# totals, the mirror count the last run verified, and the chain
+# head from registry/MANIFEST.json. Counts, a timestamp, and a
+# chain hash only — the log's slugs and reasons never cross.
 #
 # "queue" is null when no workspace DB exists. COUNTS ONLY: this probe
 # never emits names, emails, phone numbers, listing URLs, or broker
@@ -496,6 +508,63 @@ def coverage_status(brokers_total: int) -> dict:
     return out
 
 
+def writer_status() -> dict:
+    """Registry-writer block for the Roster seat (SOM-DOC-11168).
+
+    Read from the writer's append-only log beside the chain
+    (registry/writer-log.jsonl) plus the registry MANIFEST: run
+    count, last run time, all-time and last-run accept/reject
+    tallies, the mirror count the last run verified against the
+    chain, and the chain head. Counts, one timestamp, one chain
+    hash — decision contents (slugs, reasons) stay in the log."""
+    out = {
+        "runs": 0,
+        "last_run": None,
+        "accepted_total": 0,
+        "rejected_total": 0,
+        "last_run_accepted": 0,
+        "last_run_rejected": 0,
+        "mirror_records": None,
+        "chain_head": None,
+    }
+    registry = PLUGIN_REGISTRY.parent
+    try:
+        manifest = registry / "MANIFEST.json"
+        if manifest.exists():
+            with open(manifest, encoding="utf-8") as f:
+                out["chain_head"] = json.load(f).get("head_hash")
+        log = registry / "writer-log.jsonl"
+        if log.exists():
+            with open(log, encoding="utf-8") as f:
+                for ln in f:
+                    if not ln.strip():
+                        continue
+                    try:
+                        event = json.loads(ln)
+                    except json.JSONDecodeError:
+                        continue
+                    kind = event.get("event")
+                    if kind == "accept":
+                        out["accepted_total"] += 1
+                    elif kind == "reject":
+                        out["rejected_total"] += 1
+                    elif kind == "run":
+                        out["runs"] += 1
+                        out["last_run"] = event.get("ts")
+                        out["last_run_accepted"] = int(
+                            event.get("accepted", 0))
+                        out["last_run_rejected"] = int(
+                            event.get("rejected", 0))
+                        if event.get("mirror_records") is not None:
+                            out["mirror_records"] = int(
+                                event["mirror_records"])
+                        if event.get("chain_head"):
+                            out["chain_head"] = event["chain_head"]
+    except Exception:
+        pass
+    return out
+
+
 def main() -> int:
     try:
         engine = engine_info()
@@ -516,6 +585,7 @@ def main() -> int:
         "identity": identity,
         "intake": intake_status(),
         "coverage": coverage_status(identity.get("brokers_minted", 0)),
+        "writer": writer_status(),
         "footprint": fp,
         "workspace": str(WORKSPACE),
     }

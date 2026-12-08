@@ -1,14 +1,14 @@
 {
   "registry": "ryd-broker",
-  "records": 647,
-  "head_hash": "e1790aad6e1c7f0c95c8550a0bd6520ef818cb9ce733aca71870e6bdd31aa1a2",
+  "records": 648,
+  "head_hash": "fb6757108fd83e821bf1c52bf4b0c900c67c1bd0d397198ca5f1fbf27c0c451a",
   "chain": {
     "CHAIN": [
-      647,
+      648,
       0
     ],
     "HASH": [
-      647,
+      648,
       0
     ]
   },
@@ -41,5 +41,10 @@
     "total_before": 34,
     "total_after": 647
   },
-  "head_correction_11147": "2026-12-07: the expansion's first manifest write repeated the seed mint's original error (sha256 of the last raw line); corrected the same act to the last record's hash field, the head definition ryd-sync and the mirror registry_head view use. Mirror head agrees: e1790aad6e1c7f0c\u2026"
+  "head_correction_11147": "2026-12-07: the expansion's first manifest write repeated the seed mint's original error (sha256 of the last raw line); corrected the same act to the last record's hash field, the head definition ryd-sync and the mirror registry_head view use. Mirror head agrees: e1790aad6e1c7f0c\u2026",
+  "writer": {
+    "stamp": "SOM-DOC-11168",
+    "program": "bin/ryd-writer",
+    "last_run": "2026-12-08T19:04:11Z"
+  }
 }

@@ -1016,6 +1016,27 @@ Item {
             }
             Item { Layout.fillWidth: true }
           }
+
+          // Registry writer standing (SOM-DOC-11168): the writer
+          // is what accepts inbox submissions into the registry;
+          // its tallies ride the coverage seat, counts only.
+          Text {
+            Layout.fillWidth: true
+            text: probe.writerRuns === 0
+              ? "Registry writer: no writer run recorded yet — "
+                + "inbox submissions stand pending until it runs."
+              : "Registry writer: " + probe.writerRuns
+                + (probe.writerRuns === 1 ? " run" : " runs")
+                + ", " + probe.writerAccepted + " accepted, "
+                + probe.writerRejected + " rejected"
+                + (probe.writerMirror !== null
+                   ? "; mirror verified at " + probe.writerMirror
+                     + " records" : "")
+                + "."
+            color: Qt.darker(Color.foreground, 1.5)
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.Wrap
+          }
         }
       }
 

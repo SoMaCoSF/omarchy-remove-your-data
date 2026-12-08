@@ -1,0 +1,5 @@
+{"event":"reject","reason":"slug 'whitepages' is already registered (seq 1); duplicate broker","slug":"whitepages","submission_id":"1aab46d9-07bf-4531-bad8-a079f671de17","ts":"2026-12-08T19:03:10Z"}
+{"event":"accept","record_hash":"fb6757108fd83e821bf1c52bf4b0c900c67c1bd0d397198ca5f1fbf27c0c451a","record_seq":648,"slug":"writer-exercise-fixture","submission_id":"b04c738d-bc97-4709-993e-8b150380975f","ts":"2026-12-08T19:03:12Z"}
+{"event":"reject","reason":"payload carries chain field(s) hash, prev; chain linkage is writer-minted, never submitted","slug":"writer-exercise-chainbreak","submission_id":"c4582bb2-c297-464e-8044-ce2448628de1","ts":"2026-12-08T19:04:09Z"}
+{"accepted":0,"chain_head":"fb6757108fd83e821bf1c52bf4b0c900c67c1bd0d397198ca5f1fbf27c0c451a","event":"run","mirror_records":648,"pending_seen":1,"registry_records":648,"rejected":1,"repairs":1,"ts":"2026-12-08T19:04:12Z"}
+{"accepted":0,"chain_head":"fb6757108fd83e821bf1c52bf4b0c900c67c1bd0d397198ca5f1fbf27c0c451a","event":"run","mirror_records":648,"pending_seen":0,"registry_records":648,"rejected":0,"repairs":0,"ts":"2026-12-08T19:04:24Z"}
