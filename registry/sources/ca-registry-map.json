@@ -1,0 +1,3790 @@
+{
+  "source_csv": "ca-data-broker-registry.csv",
+  "csv_sha256": "9a465f1104a55eec20fd733d7f7fa395b10f87d8c974ef7f291e553a567b870d",
+  "fetched": "2026-12-07",
+  "entries": [
+    {
+      "broker_id": "1000",
+      "name": "01Advertising Inc.",
+      "slug": "01advertising-inc",
+      "website": "https://www.01advertising.com"
+    },
+    {
+      "broker_id": "1001",
+      "name": "Swarm Holdings, Inc.",
+      "slug": "swarm-holdings-inc",
+      "website": "www.theswarm.com"
+    },
+    {
+      "broker_id": "1002",
+      "name": "Acronymix LLC",
+      "slug": "acronymix-llc",
+      "website": "acronymix.com"
+    },
+    {
+      "broker_id": "1003",
+      "name": "Brooks Integrated Marketing, LLC",
+      "slug": "brooks-integrated-marketing-llc",
+      "website": "www.brooksim.com"
+    },
+    {
+      "broker_id": "1004",
+      "name": "Bachmanity, Inc.",
+      "slug": "bachmanity-inc",
+      "website": "aviato.co"
+    },
+    {
+      "broker_id": "1005",
+      "name": "AggKnowledge Inc.",
+      "slug": "aggknowledge-inc",
+      "website": "aggknowledge.ai"
+    },
+    {
+      "broker_id": "1006",
+      "name": "Global Source Data Solutions Inc",
+      "slug": "global-source-data-solutions-inc",
+      "website": "gsdsi.com"
+    },
+    {
+      "broker_id": "1007",
+      "name": "EAB Global, Inc.",
+      "slug": "eab-global-inc",
+      "website": "www.eab.com"
+    },
+    {
+      "broker_id": "1008",
+      "name": "HealthWise Data",
+      "slug": "healthwise-data",
+      "website": "https://www.healthwisedata.com"
+    },
+    {
+      "broker_id": "1009",
+      "name": "Compact Information Systems, LLC",
+      "slug": "compact-information-systems-llc",
+      "website": "https://deepsync.com"
+    },
+    {
+      "broker_id": "1010",
+      "name": "DealerDirect LLC",
+      "slug": "dealerdirect-llc",
+      "website": "www.forddirect.com"
+    },
+    {
+      "broker_id": "1011",
+      "name": "MedPro Systems, LLC",
+      "slug": "medpro-systems-llc",
+      "website": "https://www.medprosystems.com"
+    },
+    {
+      "broker_id": "1012",
+      "name": "SalesIntel Research, Inc.",
+      "slug": "salesintel-research-inc",
+      "website": "www.salesintel.io"
+    },
+    {
+      "broker_id": "1013",
+      "name": "Vistar Media Inc.",
+      "slug": "vistar-media-inc",
+      "website": "https://www.vistarmedia.com"
+    },
+    {
+      "broker_id": "1014",
+      "name": "True Blue Analytics LLC",
+      "slug": "true-blue-analytics-llc",
+      "website": "trueblueanalytics.org"
+    },
+    {
+      "broker_id": "1015",
+      "name": "OWMN, LTD.",
+      "slug": "owmn-ltd",
+      "website": "www.thebridgecorp.com"
+    },
+    {
+      "broker_id": "1016",
+      "name": "BECAUSAL, INC.",
+      "slug": "becausal-inc",
+      "website": "https://www.becausal.com"
+    },
+    {
+      "broker_id": "1017",
+      "name": "Aidentified, Inc.",
+      "slug": "aidentified-inc",
+      "website": "https://www.aidentified.com"
+    },
+    {
+      "broker_id": "1018",
+      "name": "Lookify.io",
+      "slug": "lookify-io",
+      "website": "https://lookify.io"
+    },
+    {
+      "broker_id": "1020",
+      "name": "InfoPay, Inc",
+      "slug": "infopay-inc",
+      "website": "infopay.com; infotracer.com; propertychecker.com; goodcar.com; statecourts.org; courtcasefinder.com; thepublicindex.org; entitycheck.com; sentinex.org; idstrong.com; courtrecords.us; staterecords.org; recordsfinder.com"
+    },
+    {
+      "broker_id": "1021",
+      "name": "Ownco, LLC",
+      "slug": "ownco-llc",
+      "website": "https://www.monitorbase.com"
+    },
+    {
+      "broker_id": "1022",
+      "name": "Key Marketing Advantage",
+      "slug": "key-marketing-advantage",
+      "website": "www.keymarketingadvantage.com"
+    },
+    {
+      "broker_id": "1023",
+      "name": "Message Digital LLC",
+      "slug": "message-digital-llc",
+      "website": "https://messagedigital.com"
+    },
+    {
+      "broker_id": "1024",
+      "name": "Data Axle Inc.",
+      "slug": "data-axle-inc",
+      "website": "https://www.data-axle.com"
+    },
+    {
+      "broker_id": "1025",
+      "name": "Consumerbase, LLC",
+      "slug": "consumerbase-llc",
+      "website": "https://www.exactdata.com"
+    },
+    {
+      "broker_id": "1026",
+      "name": "Epsilon Data Management, LLC",
+      "slug": "epsilon-data-management-llc",
+      "website": "www.epsilon.com"
+    },
+    {
+      "broker_id": "1027",
+      "name": "Buyerlink Inc.",
+      "slug": "buyerlink-inc",
+      "website": "www.buyerlink.co"
+    },
+    {
+      "broker_id": "1028",
+      "name": "People Data Labs",
+      "slug": "people-data-labs",
+      "website": "peopledatalabs.com"
+    },
+    {
+      "broker_id": "1029",
+      "name": "DonorBase, Inc.",
+      "slug": "donorbase-inc",
+      "website": "www.donorbase.com"
+    },
+    {
+      "broker_id": "1030",
+      "name": "AutoWeb, Inc.",
+      "slug": "autoweb-inc",
+      "website": "www.autoweb.com"
+    },
+    {
+      "broker_id": "1031",
+      "name": "Valassis Communications, Inc.",
+      "slug": "valassis-communications-inc",
+      "website": "rrd.com"
+    },
+    {
+      "broker_id": "1032",
+      "name": "Veeva Systems Inc.",
+      "slug": "veeva-systems-inc",
+      "website": "veeva.com"
+    },
+    {
+      "broker_id": "1033",
+      "name": "Unearth Campaigns LLC",
+      "slug": "unearth-campaigns-llc",
+      "website": "www.unearthcampaigns.com; www.atlasinfluence.com"
+    },
+    {
+      "broker_id": "1034",
+      "name": "Demandbase, Inc.",
+      "slug": "demandbase-inc",
+      "website": "www.demandbase.com"
+    },
+    {
+      "broker_id": "1035",
+      "name": "Melissa Data Corporation",
+      "slug": "melissa-data-corporation",
+      "website": "www.melissa.com"
+    },
+    {
+      "broker_id": "1036",
+      "name": "Censia, Inc.",
+      "slug": "censia-inc",
+      "website": "www.censia.com"
+    },
+    {
+      "broker_id": "1037",
+      "name": "adsquare GmbH",
+      "slug": "adsquare-gmbh",
+      "website": "www.adsquare.com"
+    },
+    {
+      "broker_id": "1038",
+      "name": "Sovrn, Inc.",
+      "slug": "sovrn-inc",
+      "website": "https://www.sovrn.com"
+    },
+    {
+      "broker_id": "1039",
+      "name": "Modigie Inc",
+      "slug": "modigie-inc",
+      "website": "www.modigie.com"
+    },
+    {
+      "broker_id": "1040",
+      "name": "REAL INTENT INC",
+      "slug": "real-intent-inc",
+      "website": "https://realintent.co"
+    },
+    {
+      "broker_id": "1041",
+      "name": "Precisely Software Incorporated",
+      "slug": "precisely-software-incorporated",
+      "website": "www.precisely.com; www.cloud.precisely.com; www.cloudnative.precisely.com; www.data.precisely.com; www.developer.precisely.com; www.geotax.com; www.mapinfomarketplace.precisely.com; www.portal.spectrum.precisely.com"
+    },
+    {
+      "broker_id": "1043",
+      "name": "Explorium Inc.",
+      "slug": "explorium-inc",
+      "website": "www.explorium.ai"
+    },
+    {
+      "broker_id": "1044",
+      "name": "Samba TV, Inc.",
+      "slug": "samba-tv-inc",
+      "website": "https://www.samba.tv"
+    },
+    {
+      "broker_id": "1045",
+      "name": "Juicebox App, Inc.",
+      "slug": "juicebox-app-inc",
+      "website": "https://juicebox.ai"
+    },
+    {
+      "broker_id": "1046",
+      "name": "Azira, LLC",
+      "slug": "azira-llc",
+      "website": "www.azira.com"
+    },
+    {
+      "broker_id": "1047",
+      "name": "L.S Mobile Apps Holdings LTD",
+      "slug": "l-s-mobile-apps-holdings-ltd",
+      "website": "www.lsmapps.com"
+    },
+    {
+      "broker_id": "1048",
+      "name": "Cision",
+      "slug": "cision",
+      "website": "https://www.cision.com"
+    },
+    {
+      "broker_id": "1049",
+      "name": "Crimson Hexagon",
+      "slug": "crimson-hexagon",
+      "website": "www.brandwatch.com"
+    },
+    {
+      "broker_id": "1050",
+      "name": "A Direct Marketing Inc",
+      "slug": "a-direct-marketing-inc",
+      "website": "https://www.bookyourdata.com"
+    },
+    {
+      "broker_id": "1051",
+      "name": "VentiveIQ LLC",
+      "slug": "ventiveiq-llc",
+      "website": "ventiveiq.com"
+    },
+    {
+      "broker_id": "1052",
+      "name": "Lusha Systems, Inc",
+      "slug": "lusha-systems-inc",
+      "website": "www.lusha.com"
+    },
+    {
+      "broker_id": "1053",
+      "name": "AnalyticsIQ Inc",
+      "slug": "analyticsiq-inc",
+      "website": "analytics-iq.com"
+    },
+    {
+      "broker_id": "1054",
+      "name": "TripleLift, Inc.",
+      "slug": "triplelift-inc",
+      "website": "triplelift.com"
+    },
+    {
+      "broker_id": "1055",
+      "name": "ACH, Address Clearing House",
+      "slug": "ach-address-clearing-house",
+      "website": "achcoop.com"
+    },
+    {
+      "broker_id": "1056",
+      "name": "M1 Data & Analytics, LLC",
+      "slug": "m1-data-analytics-llc",
+      "website": "m1-data.com"
+    },
+    {
+      "broker_id": "1057",
+      "name": "Alliant Cooperative Data Solutions LLC",
+      "slug": "alliant-cooperative-data-solutions-llc",
+      "website": "alliantinsight.com"
+    },
+    {
+      "broker_id": "1058",
+      "name": "Definitive Healthcare LLC",
+      "slug": "definitive-healthcare-llc",
+      "website": "https://www.definitivehc.com"
+    },
+    {
+      "broker_id": "1059",
+      "name": "Data Partners, Inc.",
+      "slug": "data-partners-inc",
+      "website": "www.datapartners.com"
+    },
+    {
+      "broker_id": "1060",
+      "name": "Statara Solutions LLC",
+      "slug": "statara-solutions-llc",
+      "website": "https://statara.com"
+    },
+    {
+      "broker_id": "1061",
+      "name": "TargetSmart Communications LLC",
+      "slug": "targetsmart-communications-llc",
+      "website": "https://targetsmart.com"
+    },
+    {
+      "broker_id": "1062",
+      "name": "Focus USA, Inc.",
+      "slug": "focus-usa-inc",
+      "website": "focus-usa.com"
+    },
+    {
+      "broker_id": "1063",
+      "name": "upcell, LLC",
+      "slug": "upcell-llc",
+      "website": "www.upcell.io"
+    },
+    {
+      "broker_id": "1064",
+      "name": "LeadIQ, Inc",
+      "slug": "leadiq-inc",
+      "website": "leadiq.com"
+    },
+    {
+      "broker_id": "1065",
+      "name": "6sense Insights, Inc.",
+      "slug": "6sense-insights-inc",
+      "website": "https://6sense.com"
+    },
+    {
+      "broker_id": "1066",
+      "name": "Magnite Inc",
+      "slug": "magnite-inc",
+      "website": "www.magnite.com"
+    },
+    {
+      "broker_id": "1067",
+      "name": "Catalina Marketing Corporation",
+      "slug": "catalina-marketing-corporation",
+      "website": "www.catalina.com"
+    },
+    {
+      "broker_id": "1068",
+      "name": "Simio Cloud, LLC",
+      "slug": "simio-cloud-llc",
+      "website": "www.simiocloud.com"
+    },
+    {
+      "broker_id": "1069",
+      "name": "Collective Data Solutions, LLC",
+      "slug": "collective-data-solutions-llc",
+      "website": "collectivedata.io"
+    },
+    {
+      "broker_id": "1070",
+      "name": "DecisionLinks LLC",
+      "slug": "decisionlinks-llc",
+      "website": "www.decisionlinks.com"
+    },
+    {
+      "broker_id": "1071",
+      "name": "Clearview AI, Inc.",
+      "slug": "clearview-ai-inc",
+      "website": "https://www.clearview.ai"
+    },
+    {
+      "broker_id": "1072",
+      "name": "Seamless Contacts, Inc.",
+      "slug": "seamless-contacts-inc",
+      "website": "https://www.seamless.ai"
+    },
+    {
+      "broker_id": "1073",
+      "name": "Quad Graphics, Inc.",
+      "slug": "quad-graphics-inc",
+      "website": "www.quad.com"
+    },
+    {
+      "broker_id": "1075",
+      "name": "Pacific East Research Inc",
+      "slug": "pacific-east-research-inc",
+      "website": "www.pacificeast.com"
+    },
+    {
+      "broker_id": "1076",
+      "name": "Carry Technologies Inc.",
+      "slug": "carry-technologies-inc",
+      "website": "hightouch.com"
+    },
+    {
+      "broker_id": "1077",
+      "name": "LightBox Parent, L.P.",
+      "slug": "lightbox-parent-l-p",
+      "website": "lightboxre.com"
+    },
+    {
+      "broker_id": "1078",
+      "name": "Datonics LLC",
+      "slug": "datonics-llc",
+      "website": "https://www.datonics.com"
+    },
+    {
+      "broker_id": "1079",
+      "name": "Crunchbase, Inc.",
+      "slug": "crunchbase-inc",
+      "website": "crunchbase.com"
+    },
+    {
+      "broker_id": "1080",
+      "name": "MaxMind, Inc.",
+      "slug": "maxmind-inc",
+      "website": "https://www.maxmind.com"
+    },
+    {
+      "broker_id": "1081",
+      "name": "MULTIMEDIA LISTS, INC.",
+      "slug": "multimedia-lists-inc",
+      "website": "www.multimedialists.com"
+    },
+    {
+      "broker_id": "1082",
+      "name": "Vertical Int, Inc.",
+      "slug": "vertical-int-inc",
+      "website": "www.enrichlayer.com"
+    },
+    {
+      "broker_id": "1084",
+      "name": "ProspectBase UK Limited",
+      "slug": "prospectbase-uk-limited",
+      "website": "www.prospectbase.com"
+    },
+    {
+      "broker_id": "1085",
+      "name": "TechTarget, Inc",
+      "slug": "techtarget-inc",
+      "website": "www.informatechtarget.com; https://www.techtarget.com"
+    },
+    {
+      "broker_id": "1086",
+      "name": "Anteriad, LLC",
+      "slug": "anteriad-llc",
+      "website": "www.anteriad.com"
+    },
+    {
+      "broker_id": "1087",
+      "name": "iWave Information Systems",
+      "slug": "iwave-information-systems",
+      "website": "https://www.kindsight.io"
+    },
+    {
+      "broker_id": "1088",
+      "name": "Zenleads, Inc.",
+      "slug": "zenleads-inc",
+      "website": "https://www.apollo.io"
+    },
+    {
+      "broker_id": "1089",
+      "name": "LiveRamp Holdings, Inc.",
+      "slug": "liveramp-holdings-inc",
+      "website": "www.liveramp.com"
+    },
+    {
+      "broker_id": "1090",
+      "name": "Tagis Inc",
+      "slug": "tagis-inc",
+      "website": "amplemarket.com"
+    },
+    {
+      "broker_id": "1091",
+      "name": "Yobi Ventures, Inc.",
+      "slug": "yobi-ventures-inc",
+      "website": "www.yobi.ai"
+    },
+    {
+      "broker_id": "1092",
+      "name": "Revenue Roll Inc.",
+      "slug": "revenue-roll-inc",
+      "website": "meettie.com"
+    },
+    {
+      "broker_id": "1093",
+      "name": "The Segerdahl LLC",
+      "slug": "the-segerdahl-llc",
+      "website": "www.sg360.com"
+    },
+    {
+      "broker_id": "1094",
+      "name": "Experian Information Solutions, Inc",
+      "slug": "experian-information-solutions-inc",
+      "website": "https://www.experian.com"
+    },
+    {
+      "broker_id": "1095",
+      "name": "Outlogic, LLC",
+      "slug": "outlogic-llc",
+      "website": "outlogic.io"
+    },
+    {
+      "broker_id": "1096",
+      "name": "Altair Data Resources, Inc",
+      "slug": "altair-data-resources-inc",
+      "website": "https://www.altairdata.com"
+    },
+    {
+      "broker_id": "1097",
+      "name": "Matchbook Data, LLC",
+      "slug": "matchbook-data-llc",
+      "website": "https://www.matchbookdata.com"
+    },
+    {
+      "broker_id": "1098",
+      "name": "HealthLink Dimensions",
+      "slug": "healthlink-dimensions",
+      "website": "healthlinkdimensions.com"
+    },
+    {
+      "broker_id": "1099",
+      "name": "Online Media Group Inc.",
+      "slug": "online-media-group-inc",
+      "website": "www.omginc.xyz; www.mixrank.com"
+    },
+    {
+      "broker_id": "1100",
+      "name": "Predactiv",
+      "slug": "predactiv",
+      "website": "www.predactiv.com"
+    },
+    {
+      "broker_id": "1101",
+      "name": "BDO GCI, LLC",
+      "slug": "bdo-gci-llc",
+      "website": "https://www.bdo.com"
+    },
+    {
+      "broker_id": "1102",
+      "name": "Altrata, Inc.",
+      "slug": "altrata-inc",
+      "website": "www.altrata.com"
+    },
+    {
+      "broker_id": "1103",
+      "name": "Mobile Technology Corporation",
+      "slug": "mobile-technology-corporation",
+      "website": "www.onspotdata.com"
+    },
+    {
+      "broker_id": "1104",
+      "name": "Anchor Computer Inc.",
+      "slug": "anchor-computer-inc",
+      "website": "https://www.anchorcomputer.com"
+    },
+    {
+      "broker_id": "1105",
+      "name": "Stirista, LLC",
+      "slug": "stirista-llc",
+      "website": "www.stirista.com; www.lbdigitaldata.com; www.mediasourcesolutions.com; ameribase.com; www.lighthouselist.com; www.andrewswharton.com; www.listconnection.net; www.magnetik.com"
+    },
+    {
+      "broker_id": "1106",
+      "name": "illumin Inc.",
+      "slug": "illumin-inc",
+      "website": "http://www.illumin.com"
+    },
+    {
+      "broker_id": "1107",
+      "name": "PossibleNOW, Inc.",
+      "slug": "possiblenow-inc",
+      "website": "possiblenow.com"
+    },
+    {
+      "broker_id": "1108",
+      "name": "FourthWall Media, Inc.",
+      "slug": "fourthwall-media-inc",
+      "website": "www.fourthwall.tv"
+    },
+    {
+      "broker_id": "1109",
+      "name": "First Direct, Inc.",
+      "slug": "first-direct-inc",
+      "website": "firstdirectmarketing.com; nationallistcounts.com"
+    },
+    {
+      "broker_id": "1110",
+      "name": "Optable Technologies US Inc.",
+      "slug": "optable-technologies-us-inc",
+      "website": "www.optable.co"
+    },
+    {
+      "broker_id": "1111",
+      "name": "SheerID, Inc.",
+      "slug": "sheerid-inc",
+      "website": "https://www.sheerid.com"
+    },
+    {
+      "broker_id": "1112",
+      "name": "West Publishing Corp",
+      "slug": "west-publishing-corp",
+      "website": "https://www.thomsonreuters.com"
+    },
+    {
+      "broker_id": "1113",
+      "name": "NextRoll, Inc.",
+      "slug": "nextroll-inc",
+      "website": "www.nextroll.com"
+    },
+    {
+      "broker_id": "1114",
+      "name": "Health Union, LLC",
+      "slug": "health-union-llc",
+      "website": "health-union.com"
+    },
+    {
+      "broker_id": "1115",
+      "name": "Neptune Ops LLC",
+      "slug": "neptune-ops-llc",
+      "website": "https://neptuneops.com"
+    },
+    {
+      "broker_id": "1117",
+      "name": "StackAdapt Inc.",
+      "slug": "stackadapt-inc",
+      "website": "stackadapt.com"
+    },
+    {
+      "broker_id": "1118",
+      "name": "Semasio GmbH",
+      "slug": "semasio-gmbh",
+      "website": "www.semasio.com"
+    },
+    {
+      "broker_id": "1119",
+      "name": "Bridg, a division of Cardlytics, Inc.",
+      "slug": "bridg-a-division-of-cardlytics-inc",
+      "website": "www.bridg.com"
+    },
+    {
+      "broker_id": "1120",
+      "name": "GETEMAILS LLC",
+      "slug": "getemails-llc",
+      "website": "www.retention.com; www.rb2b.com"
+    },
+    {
+      "broker_id": "1121",
+      "name": "US Data Corporation",
+      "slug": "us-data-corporation",
+      "website": "www.usdatacorporation.com"
+    },
+    {
+      "broker_id": "1122",
+      "name": "Madhive, Inc.",
+      "slug": "madhive-inc",
+      "website": "https://www.madhive.com"
+    },
+    {
+      "broker_id": "1123",
+      "name": "Endgame Labs, Inc.",
+      "slug": "endgame-labs-inc",
+      "website": "endgame.io"
+    },
+    {
+      "broker_id": "1124",
+      "name": "Fraiser LLC",
+      "slug": "fraiser-llc",
+      "website": "fraiser.org"
+    },
+    {
+      "broker_id": "1125",
+      "name": "VRTCAL Markets Inc.",
+      "slug": "vrtcal-markets-inc",
+      "website": "www.vrtcal.com"
+    },
+    {
+      "broker_id": "1126",
+      "name": "Aristotle International, Inc.",
+      "slug": "aristotle-international-inc",
+      "website": "www.aristotle.com"
+    },
+    {
+      "broker_id": "1127",
+      "name": "Merkle Inc.",
+      "slug": "merkle-inc",
+      "website": "Merkle.com"
+    },
+    {
+      "broker_id": "1128",
+      "name": "ZS Associates, Inc.",
+      "slug": "zs-associates-inc",
+      "website": "www.zs.com"
+    },
+    {
+      "broker_id": "1129",
+      "name": "Foursquare Labs, Inc.",
+      "slug": "foursquare-labs-inc",
+      "website": "https://foursquare.com"
+    },
+    {
+      "broker_id": "1130",
+      "name": "Blue Hill Marketing Solutions, Inc",
+      "slug": "blue-hill-marketing-solutions-inc",
+      "website": "www.liftbasedata.com; www.liftengine.com; www.launchpadltv.com"
+    },
+    {
+      "broker_id": "1131",
+      "name": "HireTeamMate, Inc.",
+      "slug": "hireteammate-inc",
+      "website": "https://www.hireez.com"
+    },
+    {
+      "broker_id": "1132",
+      "name": "ModFx Labs Pvt Ltd",
+      "slug": "modfx-labs-pvt-ltd",
+      "website": "www.modfxlabs.com"
+    },
+    {
+      "broker_id": "1133",
+      "name": "Foo Monk, LLC",
+      "slug": "foo-monk-llc",
+      "website": "instantly.ai"
+    },
+    {
+      "broker_id": "1134",
+      "name": "Guidestar Direct, Corp.",
+      "slug": "guidestar-direct-corp",
+      "website": "www.carneydirect.com"
+    },
+    {
+      "broker_id": "1135",
+      "name": "The Alesco Group LLC",
+      "slug": "the-alesco-group-llc",
+      "website": "www.alescodata.com"
+    },
+    {
+      "broker_id": "1136",
+      "name": "Forager.ai, LLC",
+      "slug": "forager-ai-llc",
+      "website": "forager.ai"
+    },
+    {
+      "broker_id": "1138",
+      "name": "xAd, Inc.",
+      "slug": "xad-inc",
+      "website": "www.groundtruth.com"
+    },
+    {
+      "broker_id": "1139",
+      "name": "PitchBook Data Inc",
+      "slug": "pitchbook-data-inc",
+      "website": "www.pitchbook.com"
+    },
+    {
+      "broker_id": "1140",
+      "name": "Allant Group, LLC",
+      "slug": "allant-group-llc",
+      "website": "https://allantgroup.com"
+    },
+    {
+      "broker_id": "1141",
+      "name": "Baron App, Inc.",
+      "slug": "baron-app-inc",
+      "website": "candl.app; cameo.com"
+    },
+    {
+      "broker_id": "1142",
+      "name": "Consumer Canvas, LLC",
+      "slug": "consumer-canvas-llc",
+      "website": "www.consumercanvas.net"
+    },
+    {
+      "broker_id": "1143",
+      "name": "Deloitte Consulting LLP",
+      "slug": "deloitte-consulting-llp",
+      "website": "www.deloitte.com; https://healthprism.ai; https://peopleprism.ai; https://giveprism.ai"
+    },
+    {
+      "broker_id": "1144",
+      "name": "Deloitte Financial Advisory Services LLP",
+      "slug": "deloitte-financial-advisory-services-llp",
+      "website": "www.deloitte.com"
+    },
+    {
+      "broker_id": "1145",
+      "name": "Redmob LLC",
+      "slug": "redmob-llc",
+      "website": "www.redmob.io"
+    },
+    {
+      "broker_id": "1147",
+      "name": "Intent IQ LLC",
+      "slug": "intent-iq-llc",
+      "website": "www.intentiq.com"
+    },
+    {
+      "broker_id": "1148",
+      "name": "Ray CDP, Inc.",
+      "slug": "ray-cdp-inc",
+      "website": "www.rayinsights.com; www.raycdp.com"
+    },
+    {
+      "broker_id": "1149",
+      "name": "Blackbaud, Inc",
+      "slug": "blackbaud-inc",
+      "website": "https://www.blackbaud.com"
+    },
+    {
+      "broker_id": "1150",
+      "name": "Site Impact LLC",
+      "slug": "site-impact-llc",
+      "website": "www.siteimpact.com"
+    },
+    {
+      "broker_id": "1151",
+      "name": "Speedeon Data LLC",
+      "slug": "speedeon-data-llc",
+      "website": "https://speedeondata.com"
+    },
+    {
+      "broker_id": "1152",
+      "name": "SpyCloud Inc.",
+      "slug": "spycloud-inc",
+      "website": "www.spycloud.com"
+    },
+    {
+      "broker_id": "1153",
+      "name": "LeadPost LLC",
+      "slug": "leadpost-llc",
+      "website": "https://leadpost.com"
+    },
+    {
+      "broker_id": "1154",
+      "name": "Lead Intelligence Inc.",
+      "slug": "lead-intelligence-inc",
+      "website": "https://infutor.com"
+    },
+    {
+      "broker_id": "1155",
+      "name": "Meltwater News US, Inc.",
+      "slug": "meltwater-news-us-inc",
+      "website": "www.meltwater.com"
+    },
+    {
+      "broker_id": "1156",
+      "name": "Pipl, Inc.",
+      "slug": "pipl-inc",
+      "website": "https://pipl.com"
+    },
+    {
+      "broker_id": "1157",
+      "name": "ROR Partners, LLC",
+      "slug": "ror-partners-llc",
+      "website": "rorpartners.com"
+    },
+    {
+      "broker_id": "1158",
+      "name": "BH Marketing Group LLC",
+      "slug": "bh-marketing-group-llc",
+      "website": "https://usmarketinggrp.com"
+    },
+    {
+      "broker_id": "1159",
+      "name": "Truthed, Inc",
+      "slug": "truthed-inc",
+      "website": "https://www.truthed.com"
+    },
+    {
+      "broker_id": "1160",
+      "name": "Share Local Media, Inc.",
+      "slug": "share-local-media-inc",
+      "website": "https://www.sharelocalmedia.com"
+    },
+    {
+      "broker_id": "1161",
+      "name": "Apollo Interactive, LLC",
+      "slug": "apollo-interactive-llc",
+      "website": "apollointeractive.com; http://mortgageratespro.com; http://online-mortgage-loans.com; http://final-expense-quotes.com; http://greatlifeinsurancegroup.com; http://lifeinsurancepro.org; http://nationalhomequotes.com; http://bestautoinsurance.com; http://blueskycoverage.com; http://nationalautoquotes.com; http://affordablehealthquotesforyou.com; http://online-health-insurance.com; http://healthplansamerica.org; http://medicarecoveragefinder.com; http://medicareinfo.org; http://medicare-providers.net; http://direct-mortgage-quotes.com; http://insuranceplanmarket.com; http://petinsurancemarket.com; http://autopolicymarket.com; http://healthplanmarket.com; http://yourpolicyguide.com; http://medicaremarket.com; http://medicareplan.net"
+    },
+    {
+      "broker_id": "1162",
+      "name": "33Across, Inc.",
+      "slug": "33across-inc",
+      "website": "www.33across.com"
+    },
+    {
+      "broker_id": "1163",
+      "name": "Addapptation, Inc.",
+      "slug": "addapptation-inc",
+      "website": "https://www.propensity.com"
+    },
+    {
+      "broker_id": "1164",
+      "name": "Resonate",
+      "slug": "resonate",
+      "website": "www.resonate.com"
+    },
+    {
+      "broker_id": "1165",
+      "name": "RELX Inc.",
+      "slug": "relx-inc",
+      "website": "www.lexisnexis.com"
+    },
+    {
+      "broker_id": "1166",
+      "name": "Predictive Pop, Inc.",
+      "slug": "predictive-pop-inc",
+      "website": "https://www.audigent.com"
+    },
+    {
+      "broker_id": "1167",
+      "name": "Data Decisions Group",
+      "slug": "data-decisions-group",
+      "website": "www.datadecisionsgroup.com"
+    },
+    {
+      "broker_id": "1168",
+      "name": "PlaceIQ, Inc.",
+      "slug": "placeiq-inc",
+      "website": "www.precisely.com"
+    },
+    {
+      "broker_id": "1169",
+      "name": "Live Data Technologies, Inc.",
+      "slug": "live-data-technologies-inc",
+      "website": "livedatatechnologies.com"
+    },
+    {
+      "broker_id": "1171",
+      "name": "Informa Group Limited",
+      "slug": "informa-group-limited",
+      "website": "https://www.informa.com"
+    },
+    {
+      "broker_id": "1172",
+      "name": "Bombora, Inc.",
+      "slug": "bombora-inc",
+      "website": "www.Bombora.com"
+    },
+    {
+      "broker_id": "1173",
+      "name": "WINR Data Pty Ltd",
+      "slug": "winr-data-pty-ltd",
+      "website": "https://www.winrdata.com"
+    },
+    {
+      "broker_id": "1174",
+      "name": "Hivestack Technologies Inc.",
+      "slug": "hivestack-technologies-inc",
+      "website": "www.perion.com"
+    },
+    {
+      "broker_id": "1176",
+      "name": "CTAM LeadShare Corp.",
+      "slug": "ctam-leadshare-corp",
+      "website": "www.smartmove.us"
+    },
+    {
+      "broker_id": "1177",
+      "name": "DTN, LLC",
+      "slug": "dtn-llc",
+      "website": "www.dtn.com"
+    },
+    {
+      "broker_id": "1178",
+      "name": "RocketReach LLC",
+      "slug": "rocketreach-llc",
+      "website": "https://rocketreach.co"
+    },
+    {
+      "broker_id": "1179",
+      "name": "Digital Viking Media Inc",
+      "slug": "digital-viking-media-inc",
+      "website": "www.digitalvikingmedia.com"
+    },
+    {
+      "broker_id": "1181",
+      "name": "i360, LLC",
+      "slug": "i360-llc",
+      "website": "https://www.i-360.com"
+    },
+    {
+      "broker_id": "1182",
+      "name": "National Opinion Institute, LLC",
+      "slug": "national-opinion-institute-llc",
+      "website": "https://nationalopinioninstitute.com"
+    },
+    {
+      "broker_id": "1183",
+      "name": "Rushmore Labs, LLC",
+      "slug": "rushmore-labs-llc",
+      "website": "https://rushmorelabs.com; https://www.censaianalytics.com"
+    },
+    {
+      "broker_id": "1184",
+      "name": "Ripple Effect Strategies",
+      "slug": "ripple-effect-strategies",
+      "website": "ripple-fx.com; ripple-roi.com"
+    },
+    {
+      "broker_id": "1185",
+      "name": "RealSource, Inc",
+      "slug": "realsource-inc",
+      "website": "www.realsourcedata.com"
+    },
+    {
+      "broker_id": "1186",
+      "name": "Connatix Native Exchange Inc.",
+      "slug": "connatix-native-exchange-inc",
+      "website": "www.jwx.com"
+    },
+    {
+      "broker_id": "1187",
+      "name": "RampedUp",
+      "slug": "rampedup",
+      "website": "rampedup.io"
+    },
+    {
+      "broker_id": "1188",
+      "name": "Webbula, LLC",
+      "slug": "webbula-llc",
+      "website": "www.webbula.com"
+    },
+    {
+      "broker_id": "1189",
+      "name": "Salutary Data LLC.",
+      "slug": "salutary-data-llc",
+      "website": "https://salutarydata.com"
+    },
+    {
+      "broker_id": "1190",
+      "name": "Slashdot Media, LLC",
+      "slug": "slashdot-media-llc",
+      "website": "www.slashdotmedia.com; www.sourceforge.net; www.slashdot.org; www.voipreview.org; www.linuxjournal.com; www.myrateplan.com; Wirefly.com"
+    },
+    {
+      "broker_id": "1191",
+      "name": "Ocean Global Inc",
+      "slug": "ocean-global-inc",
+      "website": "ocean.io"
+    },
+    {
+      "broker_id": "1192",
+      "name": "Similarweb Ltd.",
+      "slug": "similarweb-ltd",
+      "website": "www.similarweb.com"
+    },
+    {
+      "broker_id": "1193",
+      "name": "The Data Group, LLC",
+      "slug": "the-data-group-llc",
+      "website": "thedatagroup.com"
+    },
+    {
+      "broker_id": "1194",
+      "name": "Hunter Web Services, Inc",
+      "slug": "hunter-web-services-inc",
+      "website": "hunter.io"
+    },
+    {
+      "broker_id": "1195",
+      "name": "Clickagy LLC",
+      "slug": "clickagy-llc",
+      "website": "Clickagy.com"
+    },
+    {
+      "broker_id": "1196",
+      "name": "Gigabite Inc",
+      "slug": "gigabite-inc",
+      "website": "https://boam.ai"
+    },
+    {
+      "broker_id": "1197",
+      "name": "Civis Analytics, Inc.",
+      "slug": "civis-analytics-inc",
+      "website": "www.civisanalytics.com"
+    },
+    {
+      "broker_id": "1198",
+      "name": "Marriott International, Inc.",
+      "slug": "marriott-international-inc",
+      "website": "marriott.com"
+    },
+    {
+      "broker_id": "1199",
+      "name": "Fideo Intelligence, Inc.",
+      "slug": "fideo-intelligence-inc",
+      "website": "www.fideo.ai"
+    },
+    {
+      "broker_id": "1200",
+      "name": "Datanyze LLC",
+      "slug": "datanyze-llc",
+      "website": "www.datanyze.com"
+    },
+    {
+      "broker_id": "1201",
+      "name": "Austin Consolidated Holdings, Inc.",
+      "slug": "austin-consolidated-holdings-inc",
+      "website": "https://www.equifax.com"
+    },
+    {
+      "broker_id": "1202",
+      "name": "Fourleaf LLC",
+      "slug": "fourleaf-llc",
+      "website": "www.fourleafdata.com"
+    },
+    {
+      "broker_id": "1204",
+      "name": "CB Information Services, Inc.",
+      "slug": "cb-information-services-inc",
+      "website": "www.cbinsights.com"
+    },
+    {
+      "broker_id": "1205",
+      "name": "Subgraph, Inc",
+      "slug": "subgraph-inc",
+      "website": "https://subgraph.tech"
+    },
+    {
+      "broker_id": "1206",
+      "name": "Property Reach, L.P.",
+      "slug": "property-reach-l-p",
+      "website": "propertyreach.com; leadsherpa.com"
+    },
+    {
+      "broker_id": "1207",
+      "name": "Evorra Ltd",
+      "slug": "evorra-ltd",
+      "website": "www.evorra.com"
+    },
+    {
+      "broker_id": "1208",
+      "name": "Black Pearl Group Limited",
+      "slug": "black-pearl-group-limited",
+      "website": "https://blackpearl.com"
+    },
+    {
+      "broker_id": "1209",
+      "name": "Choreograph LLC",
+      "slug": "choreograph-llc",
+      "website": "https://www.choreograph.com"
+    },
+    {
+      "broker_id": "1210",
+      "name": "Uplead LLC",
+      "slug": "uplead-llc",
+      "website": "www.uplead.com"
+    },
+    {
+      "broker_id": "1211",
+      "name": "Labels & Lists, Inc",
+      "slug": "labels-lists-inc",
+      "website": "https://www.l2-data.com"
+    },
+    {
+      "broker_id": "1212",
+      "name": "Dice Career Solutions, Inc.",
+      "slug": "dice-career-solutions-inc",
+      "website": "https://www.dice.com"
+    },
+    {
+      "broker_id": "1213",
+      "name": "Cognism",
+      "slug": "cognism",
+      "website": "www.cognism.com"
+    },
+    {
+      "broker_id": "1214",
+      "name": "UPS Capital Corporation",
+      "slug": "ups-capital-corporation",
+      "website": "upscapital.com; insureshield.com"
+    },
+    {
+      "broker_id": "1215",
+      "name": "Lob.com, Inc.",
+      "slug": "lob-com-inc",
+      "website": "lob.com"
+    },
+    {
+      "broker_id": "1217",
+      "name": "Blueprint Audiences",
+      "slug": "blueprint-audiences",
+      "website": "https://blueprintaudiences.com"
+    },
+    {
+      "broker_id": "1218",
+      "name": "Infinite Media Concepts, Inc.",
+      "slug": "infinite-media-concepts-inc",
+      "website": "mailinglists.com"
+    },
+    {
+      "broker_id": "1219",
+      "name": "Minerva BI Inc",
+      "slug": "minerva-bi-inc",
+      "website": "www.minerva.io"
+    },
+    {
+      "broker_id": "1220",
+      "name": "Digital Media Solutions, LLC",
+      "slug": "digital-media-solutions-llc",
+      "website": "digitalmediasolutions.com"
+    },
+    {
+      "broker_id": "1221",
+      "name": "Project Affinity, Inc.",
+      "slug": "project-affinity-inc",
+      "website": "affinity.co"
+    },
+    {
+      "broker_id": "1222",
+      "name": "Wiland, Inc.",
+      "slug": "wiland-inc",
+      "website": "www.wiland.com"
+    },
+    {
+      "broker_id": "1223",
+      "name": "Summit Resources, LLC",
+      "slug": "summit-resources-llc",
+      "website": "clientcommand.com"
+    },
+    {
+      "broker_id": "1224",
+      "name": "DSPolitical, LLC",
+      "slug": "dspolitical-llc",
+      "website": "https://www.dspolitical.com"
+    },
+    {
+      "broker_id": "1225",
+      "name": "Edvisors Network, Inc.",
+      "slug": "edvisors-network-inc",
+      "website": "www.edvisors.com"
+    },
+    {
+      "broker_id": "1226",
+      "name": "Reklaim Ltd.",
+      "slug": "reklaim-ltd",
+      "website": "www.reklaimyours.com"
+    },
+    {
+      "broker_id": "1227",
+      "name": "Windfall Data, Inc.",
+      "slug": "windfall-data-inc",
+      "website": "www.windfall.com"
+    },
+    {
+      "broker_id": "1228",
+      "name": "DataDelivers, LLC",
+      "slug": "datadelivers-llc",
+      "website": "datadelivers.com"
+    },
+    {
+      "broker_id": "1229",
+      "name": "Leadspace Inc",
+      "slug": "leadspace-inc",
+      "website": "https://www.leadspace.com"
+    },
+    {
+      "broker_id": "1230",
+      "name": "USADATA, Inc",
+      "slug": "usadata-inc",
+      "website": "https://www.usadata.com"
+    },
+    {
+      "broker_id": "1231",
+      "name": "Command Precision Inc.",
+      "slug": "command-precision-inc",
+      "website": "Persistent.id"
+    },
+    {
+      "broker_id": "1232",
+      "name": "Kargo Global LLC",
+      "slug": "kargo-global-llc",
+      "website": "https://www.kargo.com"
+    },
+    {
+      "broker_id": "1233",
+      "name": "MediaWallah Inc",
+      "slug": "mediawallah-inc",
+      "website": "www.mediawallah.com"
+    },
+    {
+      "broker_id": "1234",
+      "name": "TSG Holdco, LLC",
+      "slug": "tsg-holdco-llc",
+      "website": "www.finthrive.com"
+    },
+    {
+      "broker_id": "1235",
+      "name": "Specialists Marketing Services, Inc.",
+      "slug": "specialists-marketing-services-inc",
+      "website": "www.sms-inc.com"
+    },
+    {
+      "broker_id": "1236",
+      "name": "FinThrive Healthcare, Inc.",
+      "slug": "finthrive-healthcare-inc",
+      "website": "www.finthrive.com"
+    },
+    {
+      "broker_id": "1237",
+      "name": "Intermedia Ventures, LLC",
+      "slug": "intermedia-ventures-llc",
+      "website": "staterecords.org; courtrecords.us; californiacourtrecords.us"
+    },
+    {
+      "broker_id": "1238",
+      "name": "Exact Opco, LLC",
+      "slug": "exact-opco-llc",
+      "website": "www.exactcustomer.com"
+    },
+    {
+      "broker_id": "1239",
+      "name": "Adttribution Inc",
+      "slug": "adttribution-inc",
+      "website": "www.adttribution.com"
+    },
+    {
+      "broker_id": "1241",
+      "name": "TruthFinder, LLC",
+      "slug": "truthfinder-llc",
+      "website": "www.truthfinder.com; www.courthousedirectory.us; www.getfullreport.com; www.unitedstatesbackgroundchecks.com; www.courtlocations.com; www.locaterecord.net; www.recordlocator.net; www.backgroundchecks.us"
+    },
+    {
+      "broker_id": "1242",
+      "name": "Intelius, LLC",
+      "slug": "intelius-llc",
+      "website": "www.intelius.com; www.ussearch.com; www.pro.ussearch.com; www.arrestrecordsearch.com; www.criminalrecords.com; www.peoplefinder.com; www.peoplefind.com; www.telephonenumberlookups.com; www.reversephonelookup.com; www.brbpub.com; www.callercomplaints.com; www.courtreference.com; www.easybackgroundchecks.com; www.freebackgroundchecksusa.com; www.onlinesearches.com; www.snoopstation.com; www.zabasearch.com; www.addresses.com; www.publicrecords.com; www.publicrecords.onlinesearches.com; www.peoplelookup.com; www.publicrecords360.com"
+    },
+    {
+      "broker_id": "1243",
+      "name": "Instant Checkmate LLC",
+      "slug": "instant-checkmate-llc",
+      "website": "www.instantcheckmate.com; www.cellphonedirectory.com; www.cheaterslie.com; www.freepeople-search.com"
+    },
+    {
+      "broker_id": "1244",
+      "name": "J2 Global Canada Inc.",
+      "slug": "j2-global-canada-inc",
+      "website": "https://www.campaigner.com; https://www.smtp.com"
+    },
+    {
+      "broker_id": "1245",
+      "name": "Enformion, LLC",
+      "slug": "enformion-llc",
+      "website": "enformion.com; tracers.com; go.enformion.com"
+    },
+    {
+      "broker_id": "1246",
+      "name": "Sterling Data Company LLC",
+      "slug": "sterling-data-company-llc",
+      "website": "sterling.ai"
+    },
+    {
+      "broker_id": "1247",
+      "name": "Accurate Append Inc.",
+      "slug": "accurate-append-inc",
+      "website": "www.accurateappend.com"
+    },
+    {
+      "broker_id": "1248",
+      "name": "InMarket Media, LLC",
+      "slug": "inmarket-media-llc",
+      "website": "www.inmarket.com"
+    },
+    {
+      "broker_id": "1249",
+      "name": "Clay Labs, Inc.",
+      "slug": "clay-labs-inc",
+      "website": "clay.com"
+    },
+    {
+      "broker_id": "1250",
+      "name": "Globicom Inc",
+      "slug": "globicom-inc",
+      "website": "https://recordsfinder.com; https://peoplepublicrecords.org"
+    },
+    {
+      "broker_id": "1251",
+      "name": "Hunt Club Inc",
+      "slug": "hunt-club-inc",
+      "website": "https://app.exploreatlas.io"
+    },
+    {
+      "broker_id": "1252",
+      "name": "Realeflow LLC",
+      "slug": "realeflow-llc",
+      "website": "www.realeflow.com; www.leadflow.com"
+    },
+    {
+      "broker_id": "1253",
+      "name": "Demand Science US, LLC",
+      "slug": "demand-science-us-llc",
+      "website": "demandscience.com"
+    },
+    {
+      "broker_id": "1254",
+      "name": "Healthcare Inc",
+      "slug": "healthcare-inc",
+      "website": "https://www.healthcare.com; https://www.pivothealth.com"
+    },
+    {
+      "broker_id": "1255",
+      "name": "StatSocial",
+      "slug": "statsocial",
+      "website": "statsocial.com"
+    },
+    {
+      "broker_id": "1257",
+      "name": "Attribits",
+      "slug": "attribits",
+      "website": "attribits.com"
+    },
+    {
+      "broker_id": "1258",
+      "name": "Swoop.com Inc",
+      "slug": "swoop-com-inc",
+      "website": "https://swoop.com"
+    },
+    {
+      "broker_id": "1259",
+      "name": "Lightcast, LLC",
+      "slug": "lightcast-llc",
+      "website": "lightcast.io; rhetorik.com"
+    },
+    {
+      "broker_id": "1260",
+      "name": "Adstra LLC",
+      "slug": "adstra-llc",
+      "website": "www.adstradata.com"
+    },
+    {
+      "broker_id": "1261",
+      "name": "Accudata Integrated Marketing, LLC",
+      "slug": "accudata-integrated-marketing-llc",
+      "website": "https://www.acculeads.com; https://deepsync.com"
+    },
+    {
+      "broker_id": "1262",
+      "name": "Effyis, Inc.",
+      "slug": "effyis-inc",
+      "website": "www.socialgist.ai"
+    },
+    {
+      "broker_id": "1263",
+      "name": "Sports Innovation Lab, inc.",
+      "slug": "sports-innovation-lab-inc",
+      "website": "https://www.sportsilab.com"
+    },
+    {
+      "broker_id": "1264",
+      "name": "Helix Campaigns LLC",
+      "slug": "helix-campaigns-llc",
+      "website": "helixcampaigns.com"
+    },
+    {
+      "broker_id": "1265",
+      "name": "Task Genie, Inc.",
+      "slug": "task-genie-inc",
+      "website": "datalane.com"
+    },
+    {
+      "broker_id": "1266",
+      "name": "IQVIA Digital Inc.",
+      "slug": "iqvia-digital-inc",
+      "website": "https://www.iqviadigital.com; https://www.iqvia.com"
+    },
+    {
+      "broker_id": "1267",
+      "name": "Buxton Company, LLC",
+      "slug": "buxton-company-llc",
+      "website": "www.buxtonco.com"
+    },
+    {
+      "broker_id": "1268",
+      "name": "Quadrant Global Pte. Ltd.",
+      "slug": "quadrant-global-pte-ltd",
+      "website": "https://www.quadrant.io"
+    },
+    {
+      "broker_id": "1269",
+      "name": "Datamentors LLC",
+      "slug": "datamentors-llc",
+      "website": "www.porchgroupmedia.com"
+    },
+    {
+      "broker_id": "1270",
+      "name": "Circana, LLC",
+      "slug": "circana-llc",
+      "website": "https://www.circana.com"
+    },
+    {
+      "broker_id": "1271",
+      "name": "SEMANTIQ INC",
+      "slug": "semantiq-inc",
+      "website": "https://semantiqhealth.com"
+    },
+    {
+      "broker_id": "1272",
+      "name": "DealerX Partners LLC",
+      "slug": "dealerx-partners-llc",
+      "website": "https://www.dealerx.com"
+    },
+    {
+      "broker_id": "1273",
+      "name": "MarketOps LLC",
+      "slug": "marketops-llc",
+      "website": "https://www.marketops.com"
+    },
+    {
+      "broker_id": "1274",
+      "name": "NFocus Consulting, Inc.",
+      "slug": "nfocus-consulting-inc",
+      "website": "www.n-focus.com"
+    },
+    {
+      "broker_id": "1276",
+      "name": "M&R Strategic Services, Inc.",
+      "slug": "m-r-strategic-services-inc",
+      "website": "www.mrss.com"
+    },
+    {
+      "broker_id": "1277",
+      "name": "LiveIntent",
+      "slug": "liveintent",
+      "website": "www.liveintent.com"
+    },
+    {
+      "broker_id": "1278",
+      "name": "LeadCrunch",
+      "slug": "leadcrunch",
+      "website": "getrev.ai"
+    },
+    {
+      "broker_id": "1279",
+      "name": "Marketing Architects, Inc.",
+      "slug": "marketing-architects-inc",
+      "website": "https://www.marketingarchitects.com"
+    },
+    {
+      "broker_id": "1280",
+      "name": "Dataline, Inc.",
+      "slug": "dataline-inc",
+      "website": "www.datalinedata.com"
+    },
+    {
+      "broker_id": "1281",
+      "name": "Semcasting, Inc.",
+      "slug": "semcasting-inc",
+      "website": "www.semcasting.com"
+    },
+    {
+      "broker_id": "1283",
+      "name": "Faraday, Inc.",
+      "slug": "faraday-inc",
+      "website": "faraday.ai"
+    },
+    {
+      "broker_id": "1284",
+      "name": "JDM LIST SERVICES",
+      "slug": "jdm-list-services",
+      "website": "www.jdmlistservices.com"
+    },
+    {
+      "broker_id": "1285",
+      "name": "Exa Labs Inc.",
+      "slug": "exa-labs-inc",
+      "website": "exa.ai"
+    },
+    {
+      "broker_id": "1286",
+      "name": "Findem, Inc.",
+      "slug": "findem-inc",
+      "website": "www.findem.ai"
+    },
+    {
+      "broker_id": "1287",
+      "name": "Online Advertising Network sp. z o.o.",
+      "slug": "online-advertising-network-sp-z-o-o",
+      "website": "https://www.oan.pl; https://ai.oan.pl"
+    },
+    {
+      "broker_id": "1288",
+      "name": "Media.net Advertising FZ, LLC",
+      "slug": "media-net-advertising-fz-llc",
+      "website": "https://www.media.net"
+    },
+    {
+      "broker_id": "1289",
+      "name": "Warmly, Inc.",
+      "slug": "warmly-inc",
+      "website": "warmly.ai"
+    },
+    {
+      "broker_id": "1290",
+      "name": "Affinity Answers Corporation",
+      "slug": "affinity-answers-corporation",
+      "website": "affinityanswers.com"
+    },
+    {
+      "broker_id": "1291",
+      "name": "Irys, Inc",
+      "slug": "irys-inc",
+      "website": "irys.us"
+    },
+    {
+      "broker_id": "1292",
+      "name": "Response America, Inc.",
+      "slug": "response-america-inc",
+      "website": "ResponseAmerica.net"
+    },
+    {
+      "broker_id": "1293",
+      "name": "Swordfish AI Inc",
+      "slug": "swordfish-ai-inc",
+      "website": "www.swordfish.ai"
+    },
+    {
+      "broker_id": "1294",
+      "name": "Heartbeat.AI Inc",
+      "slug": "heartbeat-ai-inc",
+      "website": "www.heartbeat.ai"
+    },
+    {
+      "broker_id": "1295",
+      "name": "Nexxen Inc",
+      "slug": "nexxen-inc",
+      "website": "nexxen.com"
+    },
+    {
+      "broker_id": "1296",
+      "name": "Moody's Corporation",
+      "slug": "moody-s-corporation",
+      "website": "www.moodys.com"
+    },
+    {
+      "broker_id": "1297",
+      "name": "FreeWheel Media Inc",
+      "slug": "freewheel-media-inc",
+      "website": "https://www.freewheel.com"
+    },
+    {
+      "broker_id": "1298",
+      "name": "Beeswax",
+      "slug": "beeswax",
+      "website": "https://www.beeswax.com"
+    },
+    {
+      "broker_id": "1299",
+      "name": "Telesign Corporation",
+      "slug": "telesign-corporation",
+      "website": "www.telesign.com"
+    },
+    {
+      "broker_id": "1300",
+      "name": "GrayHair Software LLC",
+      "slug": "grayhair-software-llc",
+      "website": "https://grayhairsoftware.com"
+    },
+    {
+      "broker_id": "1301",
+      "name": "THE LINEA 1 MKT SL",
+      "slug": "the-linea-1-mkt-sl",
+      "website": "https://www.tl1mkt.com"
+    },
+    {
+      "broker_id": "1302",
+      "name": "Fushia Media, LLC",
+      "slug": "fushia-media-llc",
+      "website": "www.fushiamedia.com"
+    },
+    {
+      "broker_id": "1304",
+      "name": "Biointelli Corporation",
+      "slug": "biointelli-corporation",
+      "website": "www.biointelli.com"
+    },
+    {
+      "broker_id": "1305",
+      "name": "Complete Medical Lists, Inc.",
+      "slug": "complete-medical-lists-inc",
+      "website": "completemedicallists.com"
+    },
+    {
+      "broker_id": "1306",
+      "name": "Nordic Data Resources AS",
+      "slug": "nordic-data-resources-as",
+      "website": "www.nordicdataresources.com"
+    },
+    {
+      "broker_id": "1307",
+      "name": "ReallyGreatRate, Inc",
+      "slug": "reallygreatrate-inc",
+      "website": "www.rgrmarketing.com"
+    },
+    {
+      "broker_id": "1308",
+      "name": "Reveal Mobile, Inc.",
+      "slug": "reveal-mobile-inc",
+      "website": "https://www.revealmobile.com"
+    },
+    {
+      "broker_id": "1309",
+      "name": "Pludo Inc",
+      "slug": "pludo-inc",
+      "website": "cashmereai.com"
+    },
+    {
+      "broker_id": "1310",
+      "name": "Index Exchange Inc.",
+      "slug": "index-exchange-inc",
+      "website": "https://www.indexexchange.com"
+    },
+    {
+      "broker_id": "1311",
+      "name": "PropertyRadar, Inc.",
+      "slug": "propertyradar-inc",
+      "website": "www.propertyradar.com"
+    },
+    {
+      "broker_id": "1312",
+      "name": "Famous Birthdays LLC",
+      "slug": "famous-birthdays-llc",
+      "website": "famousbirthdays.com; https://pro.famousbirthdays.com"
+    },
+    {
+      "broker_id": "1313",
+      "name": "Audience Acuity LLC",
+      "slug": "audience-acuity-llc",
+      "website": "audienceacuity.com"
+    },
+    {
+      "broker_id": "1314",
+      "name": "Redi-Data Inc",
+      "slug": "redi-data-inc",
+      "website": "www.redidata.com"
+    },
+    {
+      "broker_id": "1315",
+      "name": "El Toro.com, LLC",
+      "slug": "el-toro-com-llc",
+      "website": "www.eltoro.com"
+    },
+    {
+      "broker_id": "1316",
+      "name": "Trans Union LLC",
+      "slug": "trans-union-llc",
+      "website": "www.transunion.com"
+    },
+    {
+      "broker_id": "1317",
+      "name": "DT Client Services, LLC",
+      "slug": "dt-client-services-llc",
+      "website": "www.thedatatrust.com"
+    },
+    {
+      "broker_id": "1318",
+      "name": "Teads Inc",
+      "slug": "teads-inc",
+      "website": "https://www.teads.com"
+    },
+    {
+      "broker_id": "1319",
+      "name": "Teads Holding Co",
+      "slug": "teads-holding-co",
+      "website": "https://www.outbrain.com"
+    },
+    {
+      "broker_id": "1320",
+      "name": "Wiza, Inc.",
+      "slug": "wiza-inc",
+      "website": "www.wiza.com"
+    },
+    {
+      "broker_id": "1321",
+      "name": "Komodo Health, Inc.",
+      "slug": "komodo-health-inc",
+      "website": "https://www.komodohealth.com"
+    },
+    {
+      "broker_id": "1323",
+      "name": "RevOptimal, LLC",
+      "slug": "revoptimal-llc",
+      "website": "revoptimal.com"
+    },
+    {
+      "broker_id": "1324",
+      "name": "First Orion Corp",
+      "slug": "first-orion-corp",
+      "website": "firstorion.com"
+    },
+    {
+      "broker_id": "1325",
+      "name": "Rainbarrel USA LLC",
+      "slug": "rainbarrel-usa-llc",
+      "website": "knowertech.com"
+    },
+    {
+      "broker_id": "1326",
+      "name": "Wunderkind Corporation",
+      "slug": "wunderkind-corporation",
+      "website": "www.wunderkind.co"
+    },
+    {
+      "broker_id": "1327",
+      "name": "SBFE, LLC",
+      "slug": "sbfe-llc",
+      "website": "sbfe.org"
+    },
+    {
+      "broker_id": "1328",
+      "name": "Connected Investors, LLC",
+      "slug": "connected-investors-llc",
+      "website": "www.connectedinvestors.com"
+    },
+    {
+      "broker_id": "1329",
+      "name": "ASL Marketing",
+      "slug": "asl-marketing",
+      "website": "https://deepsync.com"
+    },
+    {
+      "broker_id": "1330",
+      "name": "General Motors LLC",
+      "slug": "general-motors-llc",
+      "website": "www.gm.com"
+    },
+    {
+      "broker_id": "1331",
+      "name": "Narvar, Inc",
+      "slug": "narvar-inc",
+      "website": "https://corp.narvar.com"
+    },
+    {
+      "broker_id": "1332",
+      "name": "Outward Media Inc.",
+      "slug": "outward-media-inc",
+      "website": "https://outwardmedia.com"
+    },
+    {
+      "broker_id": "1333",
+      "name": "Elevar, LLC",
+      "slug": "elevar-llc",
+      "website": "getelevar.com"
+    },
+    {
+      "broker_id": "1334",
+      "name": "BuyersRoad, Inc",
+      "slug": "buyersroad-inc",
+      "website": "experience.com"
+    },
+    {
+      "broker_id": "1335",
+      "name": "Experian Marketing Solutions, LLC",
+      "slug": "experian-marketing-solutions-llc",
+      "website": "https://www.experian.com"
+    },
+    {
+      "broker_id": "1336",
+      "name": "Huge Legal Technology Company, Inc",
+      "slug": "huge-legal-technology-company-inc",
+      "website": "www.trustandwill.com"
+    },
+    {
+      "broker_id": "1337",
+      "name": "RecruitBot",
+      "slug": "recruitbot",
+      "website": "www.recruitbot.com"
+    },
+    {
+      "broker_id": "1338",
+      "name": "Azerion US Inc.",
+      "slug": "azerion-us-inc",
+      "website": "https://azerion.com"
+    },
+    {
+      "broker_id": "1339",
+      "name": "Path2Response, LLC",
+      "slug": "path2response-llc",
+      "website": "www.path2response.com"
+    },
+    {
+      "broker_id": "1340",
+      "name": "Tapad",
+      "slug": "tapad",
+      "website": "www.experian.com"
+    },
+    {
+      "broker_id": "1341",
+      "name": "Datadesk Inc.",
+      "slug": "datadesk-inc",
+      "website": "www.datadesk.io"
+    },
+    {
+      "broker_id": "1342",
+      "name": "Growing Libraries, LLC",
+      "slug": "growing-libraries-llc",
+      "website": "www.growinglibraries.com"
+    },
+    {
+      "broker_id": "1343",
+      "name": "Institutional Shareholder Services Inc.",
+      "slug": "institutional-shareholder-services-inc",
+      "website": "https://www.issgovernance.com"
+    },
+    {
+      "broker_id": "1344",
+      "name": "Catalist LLC",
+      "slug": "catalist-llc",
+      "website": "http://catalist.us"
+    },
+    {
+      "broker_id": "1347",
+      "name": "Family Tree Now, LLC",
+      "slug": "family-tree-now-llc",
+      "website": "familytreenow.com"
+    },
+    {
+      "broker_id": "1348",
+      "name": "Belardi Ostroy, ALC, LLC",
+      "slug": "belardi-ostroy-alc-llc",
+      "website": "belardiwong.com"
+    },
+    {
+      "broker_id": "1349",
+      "name": "Asset International, Inc.",
+      "slug": "asset-international-inc",
+      "website": "https://www.issmarketintelligence.com"
+    },
+    {
+      "broker_id": "1350",
+      "name": "PubMatic Inc.",
+      "slug": "pubmatic-inc",
+      "website": "https://pubmatic.com"
+    },
+    {
+      "broker_id": "1351",
+      "name": "AtData, LLC",
+      "slug": "atdata-llc",
+      "website": "https://atdata.com"
+    },
+    {
+      "broker_id": "1352",
+      "name": "ONAUDIENCE LTD",
+      "slug": "onaudience-ltd",
+      "website": "www.onaudience.com"
+    },
+    {
+      "broker_id": "1353",
+      "name": "TransUnion Risk and Alternative Data Solutions, Inc.",
+      "slug": "transunion-risk-and-alternative-data-solutions-inc",
+      "website": "www.transunion.com"
+    },
+    {
+      "broker_id": "1354",
+      "name": "Taboola, Inc.",
+      "slug": "taboola-inc",
+      "website": "www.taboola.com"
+    },
+    {
+      "broker_id": "1355",
+      "name": "Virtual Marketing LLC",
+      "slug": "virtual-marketing-llc",
+      "website": "https://www.fusion92.com"
+    },
+    {
+      "broker_id": "1356",
+      "name": "Buildertrend Solutions, Inc.",
+      "slug": "buildertrend-solutions-inc",
+      "website": "https://buildertrend.com; https://toolbeltdata.com"
+    },
+    {
+      "broker_id": "1357",
+      "name": "Airlines Reporting Corporation",
+      "slug": "airlines-reporting-corporation",
+      "website": "arccorp.com"
+    },
+    {
+      "broker_id": "1358",
+      "name": "Dstillery, Inc.",
+      "slug": "dstillery-inc",
+      "website": "dstillery.com"
+    },
+    {
+      "broker_id": "1359",
+      "name": "AdeptID, Inc.",
+      "slug": "adeptid-inc",
+      "website": "www.adept-id.com"
+    },
+    {
+      "broker_id": "1360",
+      "name": "ClearCompany, LLC",
+      "slug": "clearcompany-llc",
+      "website": "clearcompany.com"
+    },
+    {
+      "broker_id": "1362",
+      "name": "Roq.ad Inc.",
+      "slug": "roq-ad-inc",
+      "website": "www.roq.ad"
+    },
+    {
+      "broker_id": "1363",
+      "name": "BDEX, LLC",
+      "slug": "bdex-llc",
+      "website": "www.bdex.com"
+    },
+    {
+      "broker_id": "1364",
+      "name": "Unacast, Inc.",
+      "slug": "unacast-inc",
+      "website": "www.unacast.com"
+    },
+    {
+      "broker_id": "1365",
+      "name": "Datafy, LLC",
+      "slug": "datafy-llc",
+      "website": "https://datafy.com"
+    },
+    {
+      "broker_id": "1366",
+      "name": "Mississippi Tornado Alley, LLC",
+      "slug": "mississippi-tornado-alley-llc",
+      "website": "AdvancedBackgroundChecks.com; CyberBackgroundChecks.com; FastBackgroundCheck.com; FastPeopleSearch.com; PeopleSearchNow.com; Phonebooks.com; SearchPeopleFree.com; SmartBackgroundChecks.com; USA-People-Search.com; USPhoneBook.com"
+    },
+    {
+      "broker_id": "1367",
+      "name": "Versar Data Solutions Inc",
+      "slug": "versar-data-solutions-inc",
+      "website": "www.versium.com; www.datafinder.com"
+    },
+    {
+      "broker_id": "1368",
+      "name": "NEXT WAVE MARKETING STRATEGIES, INC",
+      "slug": "next-wave-marketing-strategies-inc",
+      "website": "agedleadstore.com; nextwavemarketingstrategies.com"
+    },
+    {
+      "broker_id": "1369",
+      "name": "Kloudend, Inc.",
+      "slug": "kloudend-inc",
+      "website": "ipapi.co"
+    },
+    {
+      "broker_id": "1370",
+      "name": "Interactive Data, LLC",
+      "slug": "interactive-data-llc",
+      "website": "https://www.ididata.com"
+    },
+    {
+      "broker_id": "1371",
+      "name": "PeoplefindersDaaS",
+      "slug": "peoplefindersdaas",
+      "website": "www.peoplefindersdaas.com"
+    },
+    {
+      "broker_id": "1373",
+      "name": "Fetch Rewards, LLC",
+      "slug": "fetch-rewards-llc",
+      "website": "https://fetch.com"
+    },
+    {
+      "broker_id": "1374",
+      "name": "OpenX Technologies, Inc.",
+      "slug": "openx-technologies-inc",
+      "website": "https://www.openx.com"
+    },
+    {
+      "broker_id": "1375",
+      "name": "Blis Global Ltd",
+      "slug": "blis-global-ltd",
+      "website": "https://www.blis.com"
+    },
+    {
+      "broker_id": "1376",
+      "name": "Comscore, Inc",
+      "slug": "comscore-inc",
+      "website": "www.comscore.com"
+    },
+    {
+      "broker_id": "1377",
+      "name": "e.Republic, LLC",
+      "slug": "e-republic-llc",
+      "website": "erepublic.com; govtech.com; governing.com; marketing.governmentnavigator.com; insider.govtech.com"
+    },
+    {
+      "broker_id": "1378",
+      "name": "LionShare Marketing, Inc",
+      "slug": "lionshare-marketing-inc",
+      "website": "www.lionsharemarketing.com"
+    },
+    {
+      "broker_id": "1379",
+      "name": "IXI Corporation",
+      "slug": "ixi-corporation",
+      "website": "equifax.com"
+    },
+    {
+      "broker_id": "1380",
+      "name": "Knowledge Works, Inc.",
+      "slug": "knowledge-works-inc",
+      "website": "sbinsights.paynetonline.com"
+    },
+    {
+      "broker_id": "1381",
+      "name": "Equifax Workforce Solutions LLC",
+      "slug": "equifax-workforce-solutions-llc",
+      "website": "www.theworknumber.com"
+    },
+    {
+      "broker_id": "1382",
+      "name": "Venntel, Inc.",
+      "slug": "venntel-inc",
+      "website": "www.venntel.com"
+    },
+    {
+      "broker_id": "1383",
+      "name": "ActivImpact, LLC",
+      "slug": "activimpact-llc",
+      "website": "activimpact.ai"
+    },
+    {
+      "broker_id": "1384",
+      "name": "Inmar-OIQ, LLC",
+      "slug": "inmar-oiq-llc",
+      "website": "www.inmar.com"
+    },
+    {
+      "broker_id": "1385",
+      "name": "Peoplewhiz, Inc",
+      "slug": "peoplewhiz-inc",
+      "website": "https://www.peoplewhiz.com"
+    },
+    {
+      "broker_id": "1386",
+      "name": "Postie, Inc",
+      "slug": "postie-inc",
+      "website": "https://postie.com"
+    },
+    {
+      "broker_id": "1388",
+      "name": "iLeads.com, LLC",
+      "slug": "ileads-com-llc",
+      "website": "www.iLeads.com"
+    },
+    {
+      "broker_id": "1389",
+      "name": "Plunge, LLC",
+      "slug": "plunge-llc",
+      "website": "www.plungedigital.com"
+    },
+    {
+      "broker_id": "1390",
+      "name": "J2 Martech Corp",
+      "slug": "j2-martech-corp",
+      "website": "https://www.fullcontact.com"
+    },
+    {
+      "broker_id": "1391",
+      "name": "AWL Holdings, LLC",
+      "slug": "awl-holdings-llc",
+      "website": "allwebleads.com; insurancequotes.com; Usinsuranceonline.com; affordable-home-insurance.org; discount-car-insurance-rates.com; general-liability-insurance-rates.com; affordable-health-insurance-plans.org; affordable-life-insurance-rates.org"
+    },
+    {
+      "broker_id": "1392",
+      "name": "Trestle Solutions, Inc.",
+      "slug": "trestle-solutions-inc",
+      "website": "trestleiq.com"
+    },
+    {
+      "broker_id": "1393",
+      "name": "Spy Labs AdCo, LLC",
+      "slug": "spy-labs-adco-llc",
+      "website": "spydialer.com"
+    },
+    {
+      "broker_id": "1394",
+      "name": "Datasys Group, Inc.",
+      "slug": "datasys-group-inc",
+      "website": "datasys.com"
+    },
+    {
+      "broker_id": "1395",
+      "name": "We Inform LLC",
+      "slug": "we-inform-llc",
+      "website": "www.weinform.org; www.truthrecord.org"
+    },
+    {
+      "broker_id": "1396",
+      "name": "The People Searchers LLC",
+      "slug": "the-people-searchers-llc",
+      "website": "http://www.peoplesearcher.com; http://www.secretinfo.org"
+    },
+    {
+      "broker_id": "1397",
+      "name": "Infomatics LLC",
+      "slug": "infomatics-llc",
+      "website": "privatereports.com; mugshotlook.com; publicsearcher.com"
+    },
+    {
+      "broker_id": "1398",
+      "name": "Truth Now LLC",
+      "slug": "truth-now-llc",
+      "website": "checksecrets.com; peoplesearchUSA.org; inmatesearcher.com; sealedrecords.net"
+    },
+    {
+      "broker_id": "1399",
+      "name": "Private Records LLC",
+      "slug": "private-records-llc",
+      "website": "https://www.privaterecords.net; peoplesearch123.com; backgroundcheckers.net; personsearchers.com"
+    },
+    {
+      "broker_id": "1400",
+      "name": "ExlService.com, LLC",
+      "slug": "exlservice-com-llc",
+      "website": "exlservice.com"
+    },
+    {
+      "broker_id": "1401",
+      "name": "TrueData Solutions, Inc.",
+      "slug": "truedata-solutions-inc",
+      "website": "https://www.truedata.co"
+    },
+    {
+      "broker_id": "1402",
+      "name": "Place Exchange, Inc.",
+      "slug": "place-exchange-inc",
+      "website": "https://www.placeexchange.com"
+    },
+    {
+      "broker_id": "1403",
+      "name": "Dresden Direct inc.",
+      "slug": "dresden-direct-inc",
+      "website": "http://dresdendirect.com"
+    },
+    {
+      "broker_id": "1405",
+      "name": "BIGDBM",
+      "slug": "bigdbm",
+      "website": "https://bigdbm.com; https://optout.bigdbm.com"
+    },
+    {
+      "broker_id": "1406",
+      "name": "Visual Visitor L.L.C.",
+      "slug": "visual-visitor-l-l-c",
+      "website": "visualvisitor.com"
+    },
+    {
+      "broker_id": "1407",
+      "name": "IDMAP Inc",
+      "slug": "idmap-inc",
+      "website": "idmap.ai"
+    },
+    {
+      "broker_id": "1408",
+      "name": "TransUnion Digital LLC",
+      "slug": "transunion-digital-llc",
+      "website": "www.transunion.com"
+    },
+    {
+      "broker_id": "1409",
+      "name": "TransUnion Interactive, Inc.",
+      "slug": "transunion-interactive-inc",
+      "website": "www.transunion.com"
+    },
+    {
+      "broker_id": "1410",
+      "name": "Commerce Signals, Inc.",
+      "slug": "commerce-signals-inc",
+      "website": "www.commercesignals.com"
+    },
+    {
+      "broker_id": "1411",
+      "name": "iovation Inc.",
+      "slug": "iovation-inc",
+      "website": "www.transunion.com"
+    },
+    {
+      "broker_id": "1412",
+      "name": "Drivers History Information Sales, LLC",
+      "slug": "drivers-history-information-sales-llc",
+      "website": "www.transunion.com"
+    },
+    {
+      "broker_id": "1413",
+      "name": "Datalink Services, Inc",
+      "slug": "datalink-services-inc",
+      "website": "www.transunion.com"
+    },
+    {
+      "broker_id": "1414",
+      "name": "PostPilot, Inc.",
+      "slug": "postpilot-inc",
+      "website": "www.postpilot.com"
+    },
+    {
+      "broker_id": "1415",
+      "name": "Snovio Inc",
+      "slug": "snovio-inc",
+      "website": "snov.io"
+    },
+    {
+      "broker_id": "1416",
+      "name": "Criteo Corp.",
+      "slug": "criteo-corp",
+      "website": "https://www.criteo.com"
+    },
+    {
+      "broker_id": "1417",
+      "name": "Preqin Ltd",
+      "slug": "preqin-ltd",
+      "website": "www.preqin.com"
+    },
+    {
+      "broker_id": "1418",
+      "name": "T-Mobile USA, Inc.",
+      "slug": "t-mobile-usa-inc",
+      "website": "https://www.t-mobile.com"
+    },
+    {
+      "broker_id": "1419",
+      "name": "Disco Technology Inc",
+      "slug": "disco-technology-inc",
+      "website": "www.disconetwork.com"
+    },
+    {
+      "broker_id": "1420",
+      "name": "Pop Acta Media, LLC",
+      "slug": "pop-acta-media-llc",
+      "website": "www.popacta.com"
+    },
+    {
+      "broker_id": "1421",
+      "name": "Innovative Database Solutions, Inc.",
+      "slug": "innovative-database-solutions-inc",
+      "website": "www.idatabasesolutions.com"
+    },
+    {
+      "broker_id": "1422",
+      "name": "Cybba Inc.",
+      "slug": "cybba-inc",
+      "website": "https://cybba.com"
+    },
+    {
+      "broker_id": "1423",
+      "name": "Revelio Labs, Inc.",
+      "slug": "revelio-labs-inc",
+      "website": "www.reveliolabs.com"
+    },
+    {
+      "broker_id": "1424",
+      "name": "Equifax Information Services LLC",
+      "slug": "equifax-information-services-llc",
+      "website": "https://www.equifax.com"
+    },
+    {
+      "broker_id": "1425",
+      "name": "Cross Pixel Media, Inc.",
+      "slug": "cross-pixel-media-inc",
+      "website": "crosspixel.net"
+    },
+    {
+      "broker_id": "1426",
+      "name": "WealthFeed, Inc.",
+      "slug": "wealthfeed-inc",
+      "website": "www.wealthfeed.com"
+    },
+    {
+      "broker_id": "1427",
+      "name": "LexisNexis Risk Solutions FL Inc.",
+      "slug": "lexisnexis-risk-solutions-fl-inc",
+      "website": "https://risk.lexisnexis.com"
+    },
+    {
+      "broker_id": "1428",
+      "name": "Autodata Solutions, Inc.",
+      "slug": "autodata-solutions-inc",
+      "website": "https://www.jdpower.com"
+    },
+    {
+      "broker_id": "1429",
+      "name": "Decide Technologies Inc.",
+      "slug": "decide-technologies-inc",
+      "website": "https://decide.co"
+    },
+    {
+      "broker_id": "1430",
+      "name": "Babel Street, Inc.",
+      "slug": "babel-street-inc",
+      "website": "https://www.babelstreet.com"
+    },
+    {
+      "broker_id": "1431",
+      "name": "PaeDae, Inc.",
+      "slug": "paedae-inc",
+      "website": "www.infillion.com"
+    },
+    {
+      "broker_id": "1432",
+      "name": "VideoAmp, Inc.",
+      "slug": "videoamp-inc",
+      "website": "www.videoamp.com"
+    },
+    {
+      "broker_id": "1433",
+      "name": "BB Direct Inc",
+      "slug": "bb-direct-inc",
+      "website": "https://www.bbdirect.com"
+    },
+    {
+      "broker_id": "1434",
+      "name": "AlikeAudience Inc",
+      "slug": "alikeaudience-inc",
+      "website": "alikeaudience.com"
+    },
+    {
+      "broker_id": "1436",
+      "name": "LoopMe Ltd",
+      "slug": "loopme-ltd",
+      "website": "loopme.com"
+    },
+    {
+      "broker_id": "1438",
+      "name": "Sharethrough",
+      "slug": "sharethrough",
+      "website": "https://www.sharethrough.com"
+    },
+    {
+      "broker_id": "1439",
+      "name": "Qualfon",
+      "slug": "qualfon",
+      "website": "www.qualfon.com"
+    },
+    {
+      "broker_id": "1440",
+      "name": "GetVector, Inc.",
+      "slug": "getvector-inc",
+      "website": "vector.co"
+    },
+    {
+      "broker_id": "1441",
+      "name": "Randall-Reilly, LLC",
+      "slug": "randall-reilly-llc",
+      "website": "fusable.com"
+    },
+    {
+      "broker_id": "1442",
+      "name": "Zeta Global",
+      "slug": "zeta-global",
+      "website": "www.zetaglobal.com"
+    },
+    {
+      "broker_id": "1443",
+      "name": "VisitIQ LLC",
+      "slug": "visitiq-llc",
+      "website": "visitiq.io"
+    },
+    {
+      "broker_id": "1444",
+      "name": "Giant Partners, Inc.",
+      "slug": "giant-partners-inc",
+      "website": "www.giantpartners.com; www.listgiant.com"
+    },
+    {
+      "broker_id": "1445",
+      "name": "Complete Mailing Lists LLC",
+      "slug": "complete-mailing-lists-llc",
+      "website": "www.completemailinglists.com"
+    },
+    {
+      "broker_id": "1448",
+      "name": "Audience Mix LLC",
+      "slug": "audience-mix-llc",
+      "website": "audiencemix.net"
+    },
+    {
+      "broker_id": "1450",
+      "name": "Milestone Marketing Solutions",
+      "slug": "milestone-marketing-solutions",
+      "website": "www.milestonemarketingsolutions.com"
+    },
+    {
+      "broker_id": "1452",
+      "name": "DealerSocket, LLC (US)",
+      "slug": "dealersocket-llc-us",
+      "website": "www.dealersocket.com"
+    },
+    {
+      "broker_id": "1453",
+      "name": "Affinity Solutions Inc.",
+      "slug": "affinity-solutions-inc",
+      "website": "https://www.affinity.solutions"
+    },
+    {
+      "broker_id": "1454",
+      "name": "Pen-Link, Ltd.",
+      "slug": "pen-link-ltd",
+      "website": "www.penlink.com"
+    },
+    {
+      "broker_id": "1455",
+      "name": "NumLookup LLC.",
+      "slug": "numlookup-llc",
+      "website": "https://www.numlookup.com"
+    },
+    {
+      "broker_id": "1456",
+      "name": "Electronic Voice Services, Inc.",
+      "slug": "electronic-voice-services-inc",
+      "website": "https://www.telephonelists.biz"
+    },
+    {
+      "broker_id": "1457",
+      "name": "Cadent LLC",
+      "slug": "cadent-llc",
+      "website": "www.cadent.tv"
+    },
+    {
+      "broker_id": "1458",
+      "name": "Vendelux, Inc.",
+      "slug": "vendelux-inc",
+      "website": "www.vendelux.com"
+    },
+    {
+      "broker_id": "1459",
+      "name": "Round Sky, Inc.",
+      "slug": "round-sky-inc",
+      "website": "www.roundsky.com"
+    },
+    {
+      "broker_id": "1460",
+      "name": "EquiMine Inc.",
+      "slug": "equimine-inc",
+      "website": "www.batchleads.io"
+    },
+    {
+      "broker_id": "1461",
+      "name": "33 Mile Radius LLC",
+      "slug": "33-mile-radius-llc",
+      "website": "www.33mileradius.com"
+    },
+    {
+      "broker_id": "1462",
+      "name": "JMR Media Consulting, Inc.",
+      "slug": "jmr-media-consulting-inc",
+      "website": "https://www.jmr-media.com"
+    },
+    {
+      "broker_id": "1464",
+      "name": "ID5 Technology Ltd",
+      "slug": "id5-technology-ltd",
+      "website": "https://id5.io"
+    },
+    {
+      "broker_id": "1465",
+      "name": "Qurium Solutions, Inc.",
+      "slug": "qurium-solutions-inc",
+      "website": "www.supplier.io"
+    },
+    {
+      "broker_id": "1466",
+      "name": "RelPro, Inc.",
+      "slug": "relpro-inc",
+      "website": "https://www.relpro.com"
+    },
+    {
+      "broker_id": "1467",
+      "name": "Source Path Digital",
+      "slug": "source-path-digital",
+      "website": "sourcepathdigital.com"
+    },
+    {
+      "broker_id": "1468",
+      "name": "eContext.ai LLC",
+      "slug": "econtext-ai-llc",
+      "website": "https://complementics.com"
+    },
+    {
+      "broker_id": "1469",
+      "name": "Bushwick Growbots LLC",
+      "slug": "bushwick-growbots-llc",
+      "website": "growbots.com"
+    },
+    {
+      "broker_id": "1470",
+      "name": "Tauxbe Data Inc.",
+      "slug": "tauxbe-data-inc",
+      "website": "www.tauxbe.com; www.natcrim.com"
+    },
+    {
+      "broker_id": "1471",
+      "name": "Inbound Insight, LLC",
+      "slug": "inbound-insight-llc",
+      "website": "inboundinsight.com"
+    },
+    {
+      "broker_id": "1472",
+      "name": "MH Sub I, LLC",
+      "slug": "mh-sub-i-llc",
+      "website": "www.internetbrands.com"
+    },
+    {
+      "broker_id": "1473",
+      "name": "PulsePoint, Inc.",
+      "slug": "pulsepoint-inc",
+      "website": "www.pulsepoint.com"
+    },
+    {
+      "broker_id": "1474",
+      "name": "Intentsify, LLC",
+      "slug": "intentsify-llc",
+      "website": "https://www.intentsify.io"
+    },
+    {
+      "broker_id": "1475",
+      "name": "5x5 US, LLC",
+      "slug": "5x5-us-llc",
+      "website": "https://5x5data.com"
+    },
+    {
+      "broker_id": "1476",
+      "name": "Lead411 Corporation",
+      "slug": "lead411-corporation",
+      "website": "lead411.com; growjo.com; quickenrich.io"
+    },
+    {
+      "broker_id": "1477",
+      "name": "Exact Match Marketing Inc",
+      "slug": "exact-match-marketing-inc",
+      "website": "exactmatchmarketing.com; app.exactmatchmarketing.com; exactmatch.io"
+    },
+    {
+      "broker_id": "1478",
+      "name": "Blue Action Inc.",
+      "slug": "blue-action-inc",
+      "website": "blueaction.io"
+    },
+    {
+      "broker_id": "1480",
+      "name": "PMG Worldwide, LLC",
+      "slug": "pmg-worldwide-llc",
+      "website": "https://www.pmg.com"
+    },
+    {
+      "broker_id": "1481",
+      "name": "Koddi, Inc",
+      "slug": "koddi-inc",
+      "website": "http://www.koddi.com"
+    },
+    {
+      "broker_id": "1482",
+      "name": "Strategic Data Intelligence, LLC",
+      "slug": "strategic-data-intelligence-llc",
+      "website": "strategicdataintelligence.com"
+    },
+    {
+      "broker_id": "1483",
+      "name": "Leidos Digital Solutions, Inc.",
+      "slug": "leidos-digital-solutions-inc",
+      "website": "www.leidosiq.com"
+    },
+    {
+      "broker_id": "1484",
+      "name": "Rich Media LLC",
+      "slug": "rich-media-llc",
+      "website": "www.richmediallc.com"
+    },
+    {
+      "broker_id": "1486",
+      "name": "EverView HoldCo, Inc",
+      "slug": "everview-holdco-inc",
+      "website": "www.evertrue.com"
+    },
+    {
+      "broker_id": "1487",
+      "name": "Innovation Brands Corp",
+      "slug": "innovation-brands-corp",
+      "website": "www.proxima.ai"
+    },
+    {
+      "broker_id": "1488",
+      "name": "Clarivate",
+      "slug": "clarivate",
+      "website": "www.clarivate.com"
+    },
+    {
+      "broker_id": "1489",
+      "name": "Malvern Media Inc.",
+      "slug": "malvern-media-inc",
+      "website": "www.malvernmedia.com"
+    },
+    {
+      "broker_id": "1490",
+      "name": "Best Pick Reports, LLC",
+      "slug": "best-pick-reports-llc",
+      "website": "www.bestpickreports.com"
+    },
+    {
+      "broker_id": "1491",
+      "name": "Home Contractors Review, LLC",
+      "slug": "home-contractors-review-llc",
+      "website": "www.fivestarrated.com"
+    },
+    {
+      "broker_id": "1492",
+      "name": "Keyword Connects LLC",
+      "slug": "keyword-connects-llc",
+      "website": "keywordconnects.com"
+    },
+    {
+      "broker_id": "1493",
+      "name": "Remodeling.com, LLC",
+      "slug": "remodeling-com-llc",
+      "website": "www.remodeling.com"
+    },
+    {
+      "broker_id": "1494",
+      "name": "Neustar Information Services, Inc.",
+      "slug": "neustar-information-services-inc",
+      "website": "www.transunion.com"
+    },
+    {
+      "broker_id": "1495",
+      "name": "TRUSTID, Inc.",
+      "slug": "trustid-inc",
+      "website": "www.transunion.com"
+    },
+    {
+      "broker_id": "1496",
+      "name": "MarketShare Partners, LLC",
+      "slug": "marketshare-partners-llc",
+      "website": "www.transunion.com"
+    },
+    {
+      "broker_id": "1497",
+      "name": "NEUSTAR IP INTELLIGENCE, INC.",
+      "slug": "neustar-ip-intelligence-inc",
+      "website": "www.transunion.com"
+    },
+    {
+      "broker_id": "1499",
+      "name": "Subdirect LLC",
+      "slug": "subdirect-llc",
+      "website": "www360mediadirect.com"
+    },
+    {
+      "broker_id": "1500",
+      "name": "Integrated Direct Marketing, LLC",
+      "slug": "integrated-direct-marketing-llc",
+      "website": "idm.us.com"
+    },
+    {
+      "broker_id": "1501",
+      "name": "Agile Education Marketing, LLC",
+      "slug": "agile-education-marketing-llc",
+      "website": "agile-ed.com"
+    },
+    {
+      "broker_id": "1502",
+      "name": "Disqus",
+      "slug": "disqus",
+      "website": "Disqus.com"
+    },
+    {
+      "broker_id": "1503",
+      "name": "MV Digital Group, LLC",
+      "slug": "mv-digital-group-llc",
+      "website": "www.cinqdi.com"
+    },
+    {
+      "broker_id": "1504",
+      "name": "Intalytics, Inc.",
+      "slug": "intalytics-inc",
+      "website": "Intalytics.com"
+    },
+    {
+      "broker_id": "1505",
+      "name": "Chartboost, LLC",
+      "slug": "chartboost-llc",
+      "website": "www.loopme.com"
+    },
+    {
+      "broker_id": "1506",
+      "name": "RevContent, LLC",
+      "slug": "revcontent-llc",
+      "website": "https://www.revcontent.com"
+    },
+    {
+      "broker_id": "1507",
+      "name": "Dun and Bradstreet Inc.",
+      "slug": "dun-and-bradstreet-inc",
+      "website": "dnb.com"
+    },
+    {
+      "broker_id": "1508",
+      "name": "Converge Marketing LLC",
+      "slug": "converge-marketing-llc",
+      "website": "https://www.convergemarketing.com"
+    },
+    {
+      "broker_id": "1509",
+      "name": "Adprime Media LLC",
+      "slug": "adprime-media-llc",
+      "website": "https://www.adprime.com"
+    },
+    {
+      "broker_id": "1510",
+      "name": "Paramount Lists, Inc.",
+      "slug": "paramount-lists-inc",
+      "website": "www.paramountdirectmarketing.com"
+    },
+    {
+      "broker_id": "1511",
+      "name": "Graze Social PBC",
+      "slug": "graze-social-pbc",
+      "website": "www.graze.social"
+    },
+    {
+      "broker_id": "1512",
+      "name": "Mobilewalla, Inc.",
+      "slug": "mobilewalla-inc",
+      "website": "www.mobilewalla.com"
+    },
+    {
+      "broker_id": "1513",
+      "name": "Great Lakes List, Inc.",
+      "slug": "great-lakes-list-inc",
+      "website": "www.greatlakeslists.com"
+    },
+    {
+      "broker_id": "1514",
+      "name": "Vi Technologies, Inc.",
+      "slug": "vi-technologies-inc",
+      "website": "vi.co"
+    },
+    {
+      "broker_id": "1515",
+      "name": "AGR Marketing Solutions LLC",
+      "slug": "agr-marketing-solutions-llc",
+      "website": "www.agrmarketingsolutions.com"
+    },
+    {
+      "broker_id": "1516",
+      "name": "KB Synergy Inc",
+      "slug": "kb-synergy-inc",
+      "website": "kbsynergy.com"
+    },
+    {
+      "broker_id": "1517",
+      "name": "Grassroots Analytics",
+      "slug": "grassroots-analytics",
+      "website": "https://www.grassrootsanalytics.com"
+    },
+    {
+      "broker_id": "1518",
+      "name": "ListKit LLC",
+      "slug": "listkit-llc",
+      "website": "www.listkit.io"
+    },
+    {
+      "broker_id": "1519",
+      "name": "Viant US LLC",
+      "slug": "viant-us-llc",
+      "website": "www.viantinc.com"
+    },
+    {
+      "broker_id": "1520",
+      "name": "eXelate, Inc.",
+      "slug": "exelate-inc",
+      "website": "www.nielsen.com"
+    },
+    {
+      "broker_id": "1522",
+      "name": "Scalable Commerce LLC",
+      "slug": "scalable-commerce-llc",
+      "website": "kidslivesafe.com; quickpublicrecords.com"
+    },
+    {
+      "broker_id": "1523",
+      "name": "Convex Labs LLC",
+      "slug": "convex-labs-llc",
+      "website": "www.convex.com"
+    },
+    {
+      "broker_id": "1524",
+      "name": "LizDev,Inc",
+      "slug": "lizdev-inc",
+      "website": "lizdev.com"
+    },
+    {
+      "broker_id": "1525",
+      "name": "ListsOnline.com, Inc.",
+      "slug": "listsonline-com-inc",
+      "website": "https://www.everleads.com"
+    },
+    {
+      "broker_id": "1526",
+      "name": "NetWise Data, LLC",
+      "slug": "netwise-data-llc",
+      "website": "https://www.netwisedata.com"
+    },
+    {
+      "broker_id": "1527",
+      "name": "Eyeota Pte Ltd",
+      "slug": "eyeota-pte-ltd",
+      "website": "https://www.eyeota.com"
+    },
+    {
+      "broker_id": "1528",
+      "name": "Dealfront Group GmbH",
+      "slug": "dealfront-group-gmbh",
+      "website": "https://www.leadfeeder.com"
+    },
+    {
+      "broker_id": "1529",
+      "name": "Dealfront Finland Oy",
+      "slug": "dealfront-finland-oy",
+      "website": "https://www.leadfeeder.com"
+    },
+    {
+      "broker_id": "1530",
+      "name": "SciLeads Ltd",
+      "slug": "scileads-ltd",
+      "website": "https://scileads.com"
+    },
+    {
+      "broker_id": "1531",
+      "name": "Anne Lewis Strategies LLC",
+      "slug": "anne-lewis-strategies-llc",
+      "website": "www.missionwired.com"
+    },
+    {
+      "broker_id": "1533",
+      "name": "INFORMATION.COM, LLC",
+      "slug": "information-com-llc",
+      "website": "information.com"
+    },
+    {
+      "broker_id": "1534",
+      "name": "UNMASK, LLC",
+      "slug": "unmask-llc",
+      "website": "unmask.com"
+    },
+    {
+      "broker_id": "1535",
+      "name": "FREEPEOPLESEARCH.COM, LLC",
+      "slug": "freepeoplesearch-com-llc",
+      "website": "freepeoplesearch.com"
+    },
+    {
+      "broker_id": "1536",
+      "name": "USPeopleSearch.com, LLC",
+      "slug": "uspeoplesearch-com-llc",
+      "website": "uspeoplesearch.com"
+    },
+    {
+      "broker_id": "1537",
+      "name": "LearnMore, LLC",
+      "slug": "learnmore-llc",
+      "website": "learnmore.com"
+    },
+    {
+      "broker_id": "1539",
+      "name": "DonorBureau LLC",
+      "slug": "donorbureau-llc",
+      "website": "https://donorbureau.com"
+    },
+    {
+      "broker_id": "1540",
+      "name": "Four Corner Media Corp",
+      "slug": "four-corner-media-corp",
+      "website": "https://fourcornerhome.com; https://jacksgutters.com; https://bennetandsons.com"
+    },
+    {
+      "broker_id": "1542",
+      "name": "Inmar Brand Solutions, Inc.",
+      "slug": "inmar-brand-solutions-inc",
+      "website": "inmar.com"
+    },
+    {
+      "broker_id": "1543",
+      "name": "Digital Safety Products, LLC",
+      "slug": "digital-safety-products-llc",
+      "website": "spyfly.com; publicrecordreports.com"
+    },
+    {
+      "broker_id": "1544",
+      "name": "Jun Group Productions, LLC",
+      "slug": "jun-group-productions-llc",
+      "website": "jungroup.com"
+    },
+    {
+      "broker_id": "1545",
+      "name": "PublicRecordCom, LLC",
+      "slug": "publicrecordcom-llc",
+      "website": "publicrecord.com"
+    },
+    {
+      "broker_id": "1546",
+      "name": "AdsWizz, Inc.",
+      "slug": "adswizz-inc",
+      "website": "www.adswizz.com"
+    },
+    {
+      "broker_id": "1548",
+      "name": "National Data Analytics, LLC",
+      "slug": "national-data-analytics-llc",
+      "website": "publicdatacheck.com"
+    },
+    {
+      "broker_id": "1549",
+      "name": "iSpot.tv, Inc.",
+      "slug": "ispot-tv-inc",
+      "website": "www.ispot.tv"
+    },
+    {
+      "broker_id": "1551",
+      "name": "Information Data Resources, LLC",
+      "slug": "information-data-resources-llc",
+      "website": "publicinfoservices.com"
+    },
+    {
+      "broker_id": "1552",
+      "name": "The Nielsen Company, LLC",
+      "slug": "the-nielsen-company-llc",
+      "website": "www.nielsen.com"
+    },
+    {
+      "broker_id": "1553",
+      "name": "Civil Data Research, LLC",
+      "slug": "civil-data-research-llc",
+      "website": "searchpublicrecords.com"
+    },
+    {
+      "broker_id": "1554",
+      "name": "AdvisorTarget, LLC",
+      "slug": "advisortarget-llc",
+      "website": "www.finsum.com"
+    },
+    {
+      "broker_id": "1556",
+      "name": "Captify Technologies",
+      "slug": "captify-technologies",
+      "website": "captifytechnologies.com"
+    },
+    {
+      "broker_id": "1557",
+      "name": "Veraset, LLC",
+      "slug": "veraset-llc",
+      "website": "https://www.veraset.com"
+    },
+    {
+      "broker_id": "1558",
+      "name": "Date Detective Inc",
+      "slug": "date-detective-inc",
+      "website": "https://www.date-detective.app; https://www.date-detective.com"
+    },
+    {
+      "broker_id": "1561",
+      "name": "Nachal Inc.",
+      "slug": "nachal-inc",
+      "website": "www.getliminal.com"
+    },
+    {
+      "broker_id": "1562",
+      "name": "Connection Holdings",
+      "slug": "connection-holdings",
+      "website": "connectionholdings.com"
+    },
+    {
+      "broker_id": "1563",
+      "name": "Astoria Company",
+      "slug": "astoria-company",
+      "website": "https://astoriacompany.com"
+    },
+    {
+      "broker_id": "1564",
+      "name": "DR Decision Resources, LLC",
+      "slug": "dr-decision-resources-llc",
+      "website": "https://clarivate.com"
+    },
+    {
+      "broker_id": "1565",
+      "name": "Coast Technology, LLC",
+      "slug": "coast-technology-llc",
+      "website": "www.coasttechnology.com"
+    },
+    {
+      "broker_id": "1566",
+      "name": "Above Data, Inc.",
+      "slug": "above-data-inc",
+      "website": "abovedata.io"
+    },
+    {
+      "broker_id": "1567",
+      "name": "Think Data Group Inc",
+      "slug": "think-data-group-inc",
+      "website": "www.thinkdatagroup.com"
+    },
+    {
+      "broker_id": "1569",
+      "name": "Biscred",
+      "slug": "biscred",
+      "website": "biscred.com"
+    },
+    {
+      "broker_id": "1570",
+      "name": "Tunnl, LLC",
+      "slug": "tunnl-llc",
+      "website": "tunnldata.com"
+    },
+    {
+      "broker_id": "1571",
+      "name": "Deep Root Analytics, LLC",
+      "slug": "deep-root-analytics-llc",
+      "website": "deeprootanalytics.com"
+    },
+    {
+      "broker_id": "1572",
+      "name": "FI Navigator Corporation",
+      "slug": "fi-navigator-corporation",
+      "website": "https://www.fi-navigator.com"
+    },
+    {
+      "broker_id": "1573",
+      "name": "Xcelerated Data LLC",
+      "slug": "xcelerated-data-llc",
+      "website": "xcelerated.com"
+    },
+    {
+      "broker_id": "1574",
+      "name": "Cuebiq Group, LLC",
+      "slug": "cuebiq-group-llc",
+      "website": "www.cuebiq.com"
+    },
+    {
+      "broker_id": "1575",
+      "name": "BV Insights LLC",
+      "slug": "bv-insights-llc",
+      "website": "www.big-village.com"
+    },
+    {
+      "broker_id": "1576",
+      "name": "SMARTe Inc",
+      "slug": "smarte-inc",
+      "website": "www.smarte.pro"
+    },
+    {
+      "broker_id": "1577",
+      "name": "Fifty Technology Ltd",
+      "slug": "fifty-technology-ltd",
+      "website": "https://fifty.io"
+    },
+    {
+      "broker_id": "1578",
+      "name": "Enigma Technologies, Inc.",
+      "slug": "enigma-technologies-inc",
+      "website": "enigma.com"
+    },
+    {
+      "broker_id": "1579",
+      "name": "Orgio, Inc.",
+      "slug": "orgio-inc",
+      "website": "theorg.com"
+    },
+    {
+      "broker_id": "1580",
+      "name": "Steppingblocks, Inc.",
+      "slug": "steppingblocks-inc",
+      "website": "https://www.steppingblocks.com"
+    },
+    {
+      "broker_id": "1581",
+      "name": "Sabio Inc",
+      "slug": "sabio-inc",
+      "website": "https://www.sabioctv.com"
+    },
+    {
+      "broker_id": "1582",
+      "name": "Mogean, Inc.",
+      "slug": "mogean-inc",
+      "website": "mogean.com"
+    },
+    {
+      "broker_id": "1583",
+      "name": "Traackr, Inc.",
+      "slug": "traackr-inc",
+      "website": "https://www.traackr.com"
+    },
+    {
+      "broker_id": "1584",
+      "name": "CDK Global, LLC",
+      "slug": "cdk-global-llc",
+      "website": "cdkglobal.com"
+    },
+    {
+      "broker_id": "1585",
+      "name": "LocateSmarter, LLC",
+      "slug": "locatesmarter-llc",
+      "website": "https://locatesmarter.com"
+    },
+    {
+      "broker_id": "1586",
+      "name": "Lead Me Media LLC",
+      "slug": "lead-me-media-llc",
+      "website": "leadmemedia.com"
+    },
+    {
+      "broker_id": "1587",
+      "name": "Crisil Irvena US LLC",
+      "slug": "crisil-irvena-us-llc",
+      "website": "www.greenwich.com"
+    },
+    {
+      "broker_id": "1588",
+      "name": "App Science, Inc",
+      "slug": "app-science-inc",
+      "website": "https://www.appscience.ai"
+    },
+    {
+      "broker_id": "1589",
+      "name": "CITYDATA Inc.",
+      "slug": "citydata-inc",
+      "website": "https://citydata.ai"
+    },
+    {
+      "broker_id": "1594",
+      "name": "S&P Global Inc",
+      "slug": "s-p-global-inc",
+      "website": "https://www.spglobal.com"
+    },
+    {
+      "broker_id": "1595",
+      "name": "H1 Insights, Inc.",
+      "slug": "h1-insights-inc",
+      "website": "www.h1.co"
+    },
+    {
+      "broker_id": "1597",
+      "name": "Plug Chargers LLC",
+      "slug": "plug-chargers-llc",
+      "website": "www.plug-industries.com"
+    },
+    {
+      "broker_id": "1598",
+      "name": "Claritas LLC",
+      "slug": "claritas-llc",
+      "website": "www.claritas.com"
+    },
+    {
+      "broker_id": "1599",
+      "name": "ZipStorm, Inc.",
+      "slug": "zipstorm-inc",
+      "website": "www.seekout.com"
+    },
+    {
+      "broker_id": "1605",
+      "name": "Kontext Data",
+      "slug": "kontext-data",
+      "website": "kontextdata.com"
+    },
+    {
+      "broker_id": "1606",
+      "name": "eLocal USA, LLC",
+      "slug": "elocal-usa-llc",
+      "website": "elocal.com"
+    },
+    {
+      "broker_id": "1607",
+      "name": "Podible Inc",
+      "slug": "podible-inc",
+      "website": "www.podscribe.com"
+    },
+    {
+      "broker_id": "1616",
+      "name": "Aniline, Inc.",
+      "slug": "aniline-inc",
+      "website": "www.aniline.ai; www.salesassistiq.ai"
+    },
+    {
+      "broker_id": "1618",
+      "name": "Opensend Inc",
+      "slug": "opensend-inc",
+      "website": "opensend.com"
+    },
+    {
+      "broker_id": "1619",
+      "name": "Skydeo Inc.",
+      "slug": "skydeo-inc",
+      "website": "skydeo.com"
+    },
+    {
+      "broker_id": "1622",
+      "name": "Enlyft Inc.",
+      "slug": "enlyft-inc",
+      "website": "https://enlyft.com"
+    },
+    {
+      "broker_id": "1624",
+      "name": "Alphonso Inc.",
+      "slug": "alphonso-inc",
+      "website": "https://alphonso.tv"
+    },
+    {
+      "broker_id": "1625",
+      "name": "New Mexico Data Insights",
+      "slug": "new-mexico-data-insights",
+      "website": "newmexicodatainsights.com"
+    },
+    {
+      "broker_id": "1627",
+      "name": "PrivCo Holding Inc",
+      "slug": "privco-holding-inc",
+      "website": "www.privco.com"
+    },
+    {
+      "broker_id": "1629",
+      "name": "Urban Science Applications, Inc.",
+      "slug": "urban-science-applications-inc",
+      "website": "https://www.urbanscience.com"
+    },
+    {
+      "broker_id": "1631",
+      "name": "MobileFuse LLC",
+      "slug": "mobilefuse-llc",
+      "website": "https://mobilefuse.com"
+    },
+    {
+      "broker_id": "1632",
+      "name": "Yieldmo, Inc.",
+      "slug": "yieldmo-inc",
+      "website": "https://yieldmo.com"
+    },
+    {
+      "broker_id": "1633",
+      "name": "GrowthCode, LLC",
+      "slug": "growthcode-llc",
+      "website": "www.growthcode.io"
+    },
+    {
+      "broker_id": "1643",
+      "name": "Dataman Group Inc",
+      "slug": "dataman-group-inc",
+      "website": "www.datamangroup.com"
+    },
+    {
+      "broker_id": "1652",
+      "name": "Ogury Ltd",
+      "slug": "ogury-ltd",
+      "website": "https://ogury.com"
+    },
+    {
+      "broker_id": "1653",
+      "name": "Draup, Inc.",
+      "slug": "draup-inc",
+      "website": "https://www.draup.com"
+    },
+    {
+      "broker_id": "1659",
+      "name": "ZeroToOne.AI Inc.",
+      "slug": "zerotoone-ai-inc",
+      "website": "https://www.zerotoone.ai"
+    },
+    {
+      "broker_id": "1660",
+      "name": "R.L. Polk & Co.",
+      "slug": "r-l-polk-co",
+      "website": "www.mobilityglobal.com; www.spglobal.com"
+    },
+    {
+      "broker_id": "1664",
+      "name": "RevenueBase, Inc",
+      "slug": "revenuebase-inc",
+      "website": "revenuebase.ai"
+    },
+    {
+      "broker_id": "1666",
+      "name": "Quorum Analytics, LLC",
+      "slug": "quorum-analytics-llc",
+      "website": "www.quorum.us"
+    },
+    {
+      "broker_id": "1683",
+      "name": "Fog Data Science LLC",
+      "slug": "fog-data-science-llc",
+      "website": "https://www.fogdatascience.com"
+    },
+    {
+      "broker_id": "1703",
+      "name": "AppLovin Corporation",
+      "slug": "applovin-corporation",
+      "website": "www.applovin.com"
+    },
+    {
+      "broker_id": "1710",
+      "name": "Onfocus SAS",
+      "slug": "onfocus-sas",
+      "website": "https://adagio.io"
+    },
+    {
+      "broker_id": "1715",
+      "name": "Voxtur Data Services",
+      "slug": "voxtur-data-services",
+      "website": "www.benutech.com"
+    },
+    {
+      "broker_id": "1721",
+      "name": "Networx Systems Inc.",
+      "slug": "networx-systems-inc",
+      "website": "www.networx.com"
+    },
+    {
+      "broker_id": "1728",
+      "name": "Populi LLC",
+      "slug": "populi-llc",
+      "website": "https://www.definitivehc.com"
+    },
+    {
+      "broker_id": "1730",
+      "name": "Monocl AB",
+      "slug": "monocl-ab",
+      "website": "account.monocl.com; https://www.definitivehc.com"
+    },
+    {
+      "broker_id": "1733",
+      "name": "Sprout Social, Inc.",
+      "slug": "sprout-social-inc",
+      "website": "www.sproutsocial.com"
+    },
+    {
+      "broker_id": "1738",
+      "name": "Sojern, Inc",
+      "slug": "sojern-inc",
+      "website": "https://www.sojern.com"
+    },
+    {
+      "broker_id": "1744",
+      "name": "WURL, LLC",
+      "slug": "wurl-llc",
+      "website": "https://www.wurl.com"
+    },
+    {
+      "broker_id": "1746",
+      "name": "DealMachine Operations Inc.",
+      "slug": "dealmachine-operations-inc",
+      "website": "dealmachine.com"
+    },
+    {
+      "broker_id": "1751",
+      "name": "Kind Skiptracing, Inc",
+      "slug": "kind-skiptracing-inc",
+      "website": "https://kindskiptracing.com"
+    },
+    {
+      "broker_id": "1752",
+      "name": "Quorum Data, Inc",
+      "slug": "quorum-data-inc",
+      "website": "www.quorum.inc; app.quorum.live"
+    },
+    {
+      "broker_id": "1753",
+      "name": "Cox Automotive, Inc.",
+      "slug": "cox-automotive-inc",
+      "website": "www.coxautoinc.com; www.autotrader.com; www.fordblueadvantage.com; www.kbb.com"
+    },
+    {
+      "broker_id": "1754",
+      "name": "Ziff Davis LLC",
+      "slug": "ziff-davis-llc",
+      "website": "https://www.ziffdavis.com"
+    },
+    {
+      "broker_id": "1757",
+      "name": "LEAD ENHANCE LLC",
+      "slug": "lead-enhance-llc",
+      "website": "www.lead-enhance.com"
+    },
+    {
+      "broker_id": "1758",
+      "name": "VIZIO Services, LLC",
+      "slug": "vizio-services-llc",
+      "website": "vizio.com; https://www.inscape.tv"
+    },
+    {
+      "broker_id": "1762",
+      "name": "Captiv8 Inc.",
+      "slug": "captiv8-inc",
+      "website": "captiv8.io"
+    },
+    {
+      "broker_id": "1763",
+      "name": "Solar Connect, LLC",
+      "slug": "solar-connect-llc",
+      "website": "bluefireleads.com; homeupgradepros.us; americanroofers.org; homeupgradepros.net; homeupgradeprofessionals.us; xpertroofers.com; homeupgradepros.org; homeupgradepros.io; homeupgradeprofessionals.net; kwikac.com; homeupgradeprofessionals.com; kwiksiding.com; kwik-kitchen.com; upgradepros.services; betterhousenow.com; kwikroofs.com"
+    },
+    {
+      "broker_id": "1775",
+      "name": "Start.io Inc.",
+      "slug": "start-io-inc",
+      "website": "www.start.io"
+    },
+    {
+      "broker_id": "1776",
+      "name": "Obra, Inc.",
+      "slug": "obra-inc",
+      "website": "www.obra.co"
+    },
+    {
+      "broker_id": "1780",
+      "name": "AdSwapper Inc",
+      "slug": "adswapper-inc",
+      "website": "https://www.toptopleads.com; https://www.toptopservices.com; https://www.roofremake.com; https://www.windowsrenew.com; https://www.betterbathquote.com; https://www.saveonautoplans.com"
+    },
+    {
+      "broker_id": "1782",
+      "name": "Delivr.ai Inc.",
+      "slug": "delivr-ai-inc",
+      "website": "https://delivr.ai"
+    },
+    {
+      "broker_id": "1827",
+      "name": "Peanuts SaaS Studio SAS",
+      "slug": "peanuts-saas-studio-sas",
+      "website": "https://www.findymail.com"
+    },
+    {
+      "broker_id": "1860",
+      "name": "Upwork, Inc.",
+      "slug": "upwork-inc",
+      "website": "https://www.upwork.com"
+    },
+    {
+      "broker_id": "1861",
+      "name": "MobileMonkey, Inc",
+      "slug": "mobilemonkey-inc",
+      "website": "customers.ai"
+    },
+    {
+      "broker_id": "1864",
+      "name": "Brightquery Inc",
+      "slug": "brightquery-inc",
+      "website": "www.brightquery.com"
+    },
+    {
+      "broker_id": "1869",
+      "name": "Lempire SAS",
+      "slug": "lempire-sas",
+      "website": "www.lemlist.com"
+    },
+    {
+      "broker_id": "1872",
+      "name": "MMS Inc",
+      "slug": "mms-inc",
+      "website": "https://www.mmslists.com"
+    },
+    {
+      "broker_id": "1874",
+      "name": "LogicTree, Inc.",
+      "slug": "logictree-inc",
+      "website": "https://www.logictree.com; https://www.data247.com; https://www.ezcnam.com"
+    },
+    {
+      "broker_id": "1879",
+      "name": "Commercial Real Estate Exchange, Inc.",
+      "slug": "commercial-real-estate-exchange-inc",
+      "website": "www.crexi.com"
+    },
+    {
+      "broker_id": "1880",
+      "name": "SenioROI, LLC",
+      "slug": "senioroi-llc",
+      "website": "https://senioroi.com"
+    },
+    {
+      "broker_id": "1890",
+      "name": "Common Room, Inc.",
+      "slug": "common-room-inc",
+      "website": "https://www.commonroom.io"
+    },
+    {
+      "broker_id": "1894",
+      "name": "Feedzai, Inc.",
+      "slug": "feedzai-inc",
+      "website": "https://www.feedzai.com"
+    },
+    {
+      "broker_id": "1907",
+      "name": "Haines & Co.",
+      "slug": "haines-co",
+      "website": "www.haines.com"
+    },
+    {
+      "broker_id": "1923",
+      "name": "Alpine Digital Group, Inc.",
+      "slug": "alpine-digital-group-inc",
+      "website": "alpinedigitalgroup.com; selectmypolicy.com; selecymyquotes.com; remodel-guru.com; selectyourinsurance.com"
+    },
+    {
+      "broker_id": "1930",
+      "name": "B.I Science (2009) Ltd",
+      "slug": "b-i-science-2009-ltd",
+      "website": "https://biscience.com"
+    },
+    {
+      "broker_id": "1931",
+      "name": "Urban Cyber Security Inc.",
+      "slug": "urban-cyber-security-inc",
+      "website": "https://www.urban-vpn.com"
+    },
+    {
+      "broker_id": "1935",
+      "name": "BMG Services, LLC",
+      "slug": "bmg-services-llc",
+      "website": "www.bulldogmediagroup.com"
+    },
+    {
+      "broker_id": "1940",
+      "name": "Tracerfy LLC",
+      "slug": "tracerfy-llc",
+      "website": "https://www.tracerfy.com"
+    },
+    {
+      "broker_id": null,
+      "name": "Adapt.io",
+      "slug": "adapt-io",
+      "website": "adapt.io",
+      "source": "SOM-DOC-11145 case evidence"
+    },
+    {
+      "broker_id": "1042",
+      "name": "Nuwber Inc",
+      "slug": "nuwber",
+      "website": "nuwber.com",
+      "already_present_as": "Nuwber",
+      "rule": "name"
+    },
+    {
+      "broker_id": "1074",
+      "name": "HubSpot, Inc.",
+      "slug": "hubspot-clearbit-commercial-dataset",
+      "website": "https://www.hubspot.com; https://clearbit.com",
+      "already_present_as": "HubSpot (Clearbit commercial dataset)",
+      "rule": "domain"
+    },
+    {
+      "broker_id": "1083",
+      "name": "ContactOut Limited",
+      "slug": "contactout",
+      "website": "https://contactout.com",
+      "already_present_as": "ContactOut",
+      "rule": "domain"
+    },
+    {
+      "broker_id": "1137",
+      "name": "ZoomInfo Technologies, LLC",
+      "slug": "zoominfo",
+      "website": "www.zoominfo.com",
+      "already_present_as": "ZoomInfo",
+      "rule": "dba"
+    },
+    {
+      "broker_id": "1170",
+      "name": "Whitepages, Inc",
+      "slug": "whitepages",
+      "website": "https://www.whitepages.com",
+      "already_present_as": "Whitepages",
+      "rule": "name"
+    },
+    {
+      "broker_id": "1175",
+      "name": "Acxiom LLC",
+      "slug": "acxiom",
+      "website": "www.acxiom.com",
+      "already_present_as": "Acxiom",
+      "rule": "name"
+    },
+    {
+      "broker_id": "1180",
+      "name": "Peoplefinders, LLC",
+      "slug": "peoplefinders",
+      "website": "peoplefinders.com; findaneighborhood.com; studordud.com",
+      "already_present_as": "PeopleFinders",
+      "rule": "name"
+    },
+    {
+      "broker_id": "1322",
+      "name": "BeenVerified, LLC and its subsidiaries and affiliates",
+      "slug": "beenverified",
+      "website": "https://www.beenverified.com; https://www.peoplelooker.com; https://www.numberguru.com; https://www.ownerly.com; https://www.neighborwho.com; https://www.peoplesmart.com; https://www.bumper.com; https://www.freephonetracer.com; https://www.emailfinder.com; https://www.moneybot5000.com; https://www.reversephone.com; https://www.wingmate.com; https://www.famfinder.com",
+      "already_present_as": "BeenVerified",
+      "rule": "name"
+    },
+    {
+      "broker_id": "1346",
+      "name": "Free Data Services, LLC",
+      "slug": "truepeoplesearch",
+      "website": "truepeoplesearch.com",
+      "already_present_as": "TruePeopleSearch",
+      "rule": "domain"
+    },
+    {
+      "broker_id": "1361",
+      "name": "Spokeo, Inc.",
+      "slug": "spokeo",
+      "website": "www.spokeo.com; www.freepeopledirectory.com; www.thatsthem.com; www.peoplewin.com; www.anywho.com; www.family.me",
+      "already_present_as": "Spokeo",
+      "rule": "name"
+    },
+    {
+      "broker_id": "1387",
+      "name": "Insightbridge LLC",
+      "slug": "mylife",
+      "website": "https://www.mylife.com",
+      "already_present_as": "MyLife",
+      "rule": "domain"
+    },
+    {
+      "broker_id": "1532",
+      "name": "CHECKPEOPLE, LLC",
+      "slug": "checkpeople",
+      "website": "checkpeople.com",
+      "already_present_as": "CheckPeople",
+      "rule": "name"
+    },
+    {
+      "broker_id": "1766",
+      "name": "Social Catfish, LLC",
+      "slug": "socialcatfish",
+      "website": "https://socialcatfish.com",
+      "already_present_as": "SocialCatfish",
+      "rule": "domain"
+    }
+  ]
+}

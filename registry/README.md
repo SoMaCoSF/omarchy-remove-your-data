@@ -58,6 +58,18 @@ lane graduates into the substrate's lanes.json when the founder's
 K1 rulings land. MANIFEST.json carries the record count, the head
 hash, and the chain verification counts for the seed.
 
+**Expansion (SOM-DOC-11147, 2026-12-07):** the registry now carries
+the full California Data Broker Registry universe — 647 records.
+`expand_registry.py` appended 612 identities minted from the CPPA
+registry CSV (fetched through the pinned engine's own
+`registry_pull.py` fetch; the preserved file and its sha256 live in
+`registry/sources/`, with a Broker ID ↔ slug map beside it) and one
+identity (Adapt.io) minted from SOM-DOC-11145 case evidence. Every
+expansion record is PROVISIONAL, status `untested`: registration is
+breadth, not a mapped opt-out path. The mirror carries all 647; the
+writer acceptance that loaded it ran through the Supabase Management
+API (no standing writer program exists — see BUILD-NOTE-11147.md).
+
 ## Submissions are live
 
 The mirror is live on Supabase and `registry/mirror.json` carries the

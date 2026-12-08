@@ -1,14 +1,14 @@
 {
   "registry": "ryd-broker",
-  "records": 34,
-  "head_hash": "46d7a50aecd7272151b8c7afabbdf509032e4f7add0f81280f020f6810c49d36",
+  "records": 647,
+  "head_hash": "e1790aad6e1c7f0c95c8550a0bd6520ef818cb9ce733aca71870e6bdd31aa1a2",
   "chain": {
     "CHAIN": [
-      34,
+      647,
       0
     ],
     "HASH": [
-      34,
+      647,
       0
     ]
   },
@@ -27,5 +27,19 @@
   },
   "source_pin": "e5d69b239b13b1802d8812d37926b46a3cea90de",
   "provisional": true,
-  "head_correction": "2026-11-30: head_hash corrected to the records.jsonl chain head (zoominfo). The previous value 526d3e64... appears nowhere in records.jsonl; chain re-verified 34/0 CHAIN, 34/0 HASH after correction."
+  "head_correction": "2026-11-30: head_hash corrected to the records.jsonl chain head (zoominfo). The previous value 526d3e64... appears nowhere in records.jsonl; chain re-verified 34/0 CHAIN, 34/0 HASH after correction.",
+  "expansion": {
+    "stamp": "SOM-DOC-11147",
+    "date": "2026-12-07",
+    "source": "cppa.ca.gov data_broker_registry/registry.csv (fetched 2026-12-07 via engine registry_pull fetch @ e5d69b2)",
+    "csv_sha256": "9a465f1104a55eec20fd733d7f7fa395b10f87d8c974ef7f291e553a567b870d",
+    "fetched_rows": 625,
+    "distinct_broker_ids": 625,
+    "already_present": 13,
+    "minted_from_csv": 612,
+    "minted_from_case_evidence": 1,
+    "total_before": 34,
+    "total_after": 647
+  },
+  "head_correction_11147": "2026-12-07: the expansion's first manifest write repeated the seed mint's original error (sha256 of the last raw line); corrected the same act to the last record's hash field, the head definition ryd-sync and the mirror registry_head view use. Mirror head agrees: e1790aad6e1c7f0c\u2026"
 }
