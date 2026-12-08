@@ -21,12 +21,30 @@
 #                  "thread_bytes": int|null,
 #                  "backups_bytes": int|null,
 #                  "total_bytes": int|null},
+#    "intake":  {"primary_present": bool, "intake_complete": bool,
+#                "people": int, "identifiers_total": int,
+#                "identifiers_by_kind": {kind: int},
+#                "criteria": {"name": bool, "residency": bool,
+#                             "locality": bool, "email": bool,
+#                             "phone": bool, "keep": bool} | null,
+#                "criteria_met": int, "criteria_total": 6,
+#                "blocking_met": int, "blocking_total": 4},
+#    "coverage": {"brokers_total": int, "brokers_started": int,
+#                 "brokers_gone": int, "brokers_not_started": int,
+#                 "requests_recorded": int},
 #    "workspace": str}
 #
 # "footprint" (SOM-DOC-11040) feeds the panel's State tab (panel
 # standard ST3): sizes of the state dir's named contents, read by
 # stat only — no file is opened. A part that cannot be read is
 # null, never a guess.
+#
+# "intake" and "coverage" (SOM-DOC-11146) feed the Roster seat's
+# graphical overview: the primary's intake standing as the
+# engine's own six-criterion checklist (patch 180's list, ported
+# read-only) plus identifier counts by kind, and the campaign's
+# spread across the minted broker registry in broker units. Same
+# counts-only rule: booleans and tallies, never a value.
 #
 # "queue" is null when no workspace DB exists. COUNTS ONLY: this probe
 # never emits names, emails, phone numbers, listing URLs, or broker
@@ -357,6 +375,127 @@ def footprint() -> dict:
     }
 
 
+def intake_status() -> dict:
+    """Intake block for the Roster seat (SOM-DOC-11146).
+
+    COUNTS AND VERDICTS ONLY, by the same rule as the queue: whether
+    the primary exists, whether their intake is complete, the six
+    section 1 criteria as booleans (the engine's checked list from
+    patch 180, ported read-only — the probe never imports the
+    engine's write paths), and how many identifiers of each kind the
+    roster holds. No name, no value, no listing URL crosses into
+    the panel; a fact the probe could not read stays null/false and
+    the seat says so."""
+    out = {
+        "primary_present": False,
+        "intake_complete": False,
+        "people": 0,
+        "identifiers_total": 0,
+        "identifiers_by_kind": {},
+        "criteria": None,
+        "criteria_met": 0,
+        "criteria_total": 6,
+        "blocking_met": 0,
+        "blocking_total": 4,
+    }
+    if not DB.exists():
+        return out
+    con = None
+    try:
+        con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+        con.row_factory = sqlite3.Row
+        out["people"] = int(con.execute(
+            "SELECT COUNT(*) FROM person").fetchone()[0])
+        out["identifiers_total"] = int(con.execute(
+            "SELECT COUNT(*) FROM identifier").fetchone()[0])
+        primary = con.execute(
+            "SELECT * FROM person WHERE relationship = 'self' ORDER BY id LIMIT 1"
+        ).fetchone()
+        if primary is None:
+            return out
+        out["primary_present"] = True
+        out["intake_complete"] = bool(primary["intake_complete"])
+        kinds = {}
+        for kind, n in con.execute(
+            "SELECT kind, COUNT(*) FROM identifier WHERE person_id = ? "
+            "GROUP BY kind", (primary["id"],),
+        ):
+            kinds[str(kind)] = int(n)
+        out["identifiers_by_kind"] = kinds
+        have = set(kinds)
+        country = (primary["residency_country"] or "").strip().upper()
+        region = (primary["residency_region"] or "").strip()
+        criteria = {
+            "name": bool((primary["legal_name"] or "").strip())
+                    and "name" in have,
+            "residency": bool(country)
+                         and (country not in ("US", "CA", "AU") or bool(region)),
+            "locality": bool(have & {"city", "address"}),
+            "email": "email" in have,
+            "phone": "phone" in have,
+            "keep": bool(have & {"keep_host", "keep_url"}),
+        }
+        out["criteria"] = criteria
+        out["criteria_met"] = sum(1 for v in criteria.values() if v)
+        out["blocking_met"] = sum(
+            1 for k in ("name", "residency", "locality", "email")
+            if criteria[k])
+    except Exception:
+        pass
+    finally:
+        if con is not None:
+            con.close()
+    return out
+
+
+def coverage_status(brokers_total: int) -> dict:
+    """Broker-coverage block for the Roster seat (SOM-DOC-11146).
+
+    The campaign's spread across the minted broker registry, in
+    broker units: how many of the registry's brokers have a case,
+    how many of those are confirmed gone, how many statutory
+    requests stand recorded. Counts only, like everything the
+    probe emits."""
+    out = {
+        "brokers_total": int(brokers_total),
+        "brokers_started": 0,
+        "brokers_gone": 0,
+        "brokers_not_started": int(brokers_total),
+        "requests_recorded": 0,
+    }
+    if not DB.exists():
+        return out
+    con = None
+    try:
+        con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+        if con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name='broker_case'"
+        ).fetchone() is not None:
+            out["brokers_started"] = int(con.execute(
+                "SELECT COUNT(DISTINCT broker_id) FROM broker_case"
+            ).fetchone()[0])
+            out["brokers_gone"] = int(con.execute(
+                "SELECT COUNT(DISTINCT broker_id) FROM broker_case "
+                "WHERE status = 'gone'"
+            ).fetchone()[0])
+        if con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name='privacy_request'"
+        ).fetchone() is not None:
+            out["requests_recorded"] = int(con.execute(
+                "SELECT COUNT(*) FROM privacy_request WHERE kind = 'request'"
+            ).fetchone()[0])
+        out["brokers_not_started"] = max(
+            0, out["brokers_total"] - out["brokers_started"])
+    except Exception:
+        pass
+    finally:
+        if con is not None:
+            con.close()
+    return out
+
+
 def main() -> int:
     try:
         engine = engine_info()
@@ -369,11 +508,14 @@ def main() -> int:
               "db_bytes": None, "identity_bytes": None,
               "thread_bytes": None, "backups_bytes": None,
               "total_bytes": None}
+    identity = identity_counts()
     out = {
         "engine": engine,
         "server": {"up": server_up(), "port": PORT},
         "queue": queue_counts(),
-        "identity": identity_counts(),
+        "identity": identity,
+        "intake": intake_status(),
+        "coverage": coverage_status(identity.get("brokers_minted", 0)),
         "footprint": fp,
         "workspace": str(WORKSPACE),
     }

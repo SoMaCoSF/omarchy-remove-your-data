@@ -768,6 +768,257 @@ Item {
         Item { Layout.fillWidth: true }
       }
 
+      // The graphical overview (SOM-DOC-11146): the Roster seat
+      // leads with the picture — the primary's person card with
+      // its intake ring and checklist, the identifier chips, and
+      // the broker-coverage bar — and the text seats follow.
+      // Gloss-first: each visual's first line says what it means.
+      // Everything here is the probe's counts and booleans; no
+      // value crosses into the panel (SOM-DOC-11017 stands).
+      GroupBox {
+        id: overview
+        Layout.fillWidth: true
+        title: "Overview"
+        visible: root.activeTab === "roster"
+                 && probe.state !== "missing"
+
+        function criterion(key) {
+          return probe.criteria ? !!probe.criteria[key] : false
+        }
+
+        function chipModel() {
+          var order = [["name", "name"], ["alias", "aliases"],
+                       ["address", "address"], ["prior_address", "prior addresses"],
+                       ["city", "city"], ["phone", "phone"],
+                       ["email", "email"], ["dob", "date of birth"],
+                       ["keep_host", "kept hosts"], ["keep_url", "kept pages"],
+                       ["other", "other"]]
+          var out = []
+          for (var i = 0; i < order.length; i++) {
+            var n = Number(probe.identsByKind[order[i][0]] || 0)
+            if (n > 0) out.push({label: order[i][1], count: n})
+          }
+          return out
+        }
+
+        ColumnLayout {
+          anchors.fill: parent
+          spacing: Style.space(10)
+
+          // The person card: what the campaign is built on, and
+          // whether it is whole. The ring is the six-criterion
+          // intake list; the checklist names each piece.
+          Text {
+            Layout.fillWidth: true
+            text: !probe.primaryPresent
+              ? "No primary person yet — intake has not started, and everything downstream (the search pack, the filings, the clocks) waits on it."
+              : probe.intakeComplete
+                ? "Intake complete — the primary record is whole, the pack can run, and filings can be recorded."
+                : "Intake in progress — " + probe.blockingMet + " of "
+                  + probe.blockingTotal + " required pieces are in. The pack and the filings stay locked until the required set is complete."
+            color: Color.foreground
+            font.pixelSize: Style.font.body
+            wrapMode: Text.Wrap
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Style.space(14)
+            visible: probe.primaryPresent
+
+            Item {
+              Layout.preferredWidth: 56
+              Layout.preferredHeight: 56
+
+              Canvas {
+                id: intakeRing
+                anchors.fill: parent
+                property real frac: probe.criteriaTotal > 0
+                  ? probe.criteriaMet / probe.criteriaTotal : 0
+                onFracChanged: requestPaint()
+                onPaint: {
+                  var ctx = getContext("2d")
+                  ctx.reset()
+                  var cx = width / 2, cy = height / 2, r = 24
+                  ctx.beginPath()
+                  ctx.arc(cx, cy, r, 0, Math.PI * 2)
+                  ctx.lineWidth = 5
+                  ctx.strokeStyle = Qt.darker(Color.foreground, 1.8)
+                  ctx.stroke()
+                  if (frac > 0) {
+                    ctx.beginPath()
+                    ctx.arc(cx, cy, r, -Math.PI / 2,
+                            -Math.PI / 2 + Math.PI * 2 * frac)
+                    ctx.lineWidth = 5
+                    ctx.strokeStyle = Color.foreground
+                    ctx.stroke()
+                  }
+                }
+              }
+
+              Text {
+                anchors.centerIn: parent
+                text: probe.criteriaMet + "/" + probe.criteriaTotal
+                color: Color.foreground
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+            }
+
+            ColumnLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(2)
+
+              Repeater {
+                model: [
+                  {key: "name", label: "Legal name", blocking: true},
+                  {key: "residency", label: "Residency (country + state)", blocking: true},
+                  {key: "locality", label: "Current city or address", blocking: true},
+                  {key: "email", label: "A mailbox they can open", blocking: true},
+                  {key: "phone", label: "Phones on listings, or none", blocking: false},
+                  {key: "keep", label: "Sites to keep, or defaults", blocking: false}
+                ]
+
+                delegate: RowLayout {
+                  Layout.fillWidth: true
+                  spacing: Style.space(8)
+
+                  Text {
+                    text: overview.criterion(modelData.key) ? "✓"
+                      : modelData.blocking ? "!" : "–"
+                    color: overview.criterion(modelData.key)
+                      ? Color.foreground
+                      : modelData.blocking ? Color.accent
+                      : Qt.darker(Color.foreground, 1.5)
+                    font.pixelSize: Style.font.body
+                    font.bold: modelData.blocking
+                               && !overview.criterion(modelData.key)
+                  }
+                  Text {
+                    Layout.fillWidth: true
+                    text: modelData.label
+                    color: Color.foreground
+                    font.pixelSize: Style.font.body
+                  }
+                  Text {
+                    text: overview.criterion(modelData.key) ? "in"
+                      : modelData.blocking ? "missing" : "optional"
+                    color: overview.criterion(modelData.key)
+                      ? Qt.darker(Color.foreground, 1.5)
+                      : modelData.blocking ? Color.accent
+                      : Qt.darker(Color.foreground, 1.5)
+                    font.pixelSize: Style.font.caption
+                  }
+                }
+              }
+            }
+          }
+
+          // Identifier chips: what the roster holds, by kind —
+          // counts only, as everywhere in this panel.
+          Flow {
+            Layout.fillWidth: true
+            spacing: Style.space(6)
+            visible: probe.primaryPresent
+
+            Repeater {
+              model: overview.chipModel()
+
+              delegate: Rectangle {
+                width: chipText.implicitWidth + 16
+                height: chipText.implicitHeight + 8
+                radius: Style.cornerRadius
+                color: Color.popups.background
+                border.color: Qt.darker(Color.foreground, 1.8)
+
+                Text {
+                  id: chipText
+                  anchors.centerIn: parent
+                  text: modelData.label + " · " + modelData.count
+                  color: Color.foreground
+                  font.pixelSize: Style.font.caption
+                }
+              }
+            }
+          }
+
+          // Broker coverage: how far the campaign has spread
+          // across the registry, in broker units.
+          Text {
+            Layout.fillWidth: true
+            text: probe.brokersTotal === 0
+              ? "Broker coverage: the registry has not been read."
+              : probe.brokersStarted === 0
+                ? "Broker coverage: " + probe.brokersTotal
+                  + " brokers in the registry, none with a case yet"
+                  + (probe.requestsRecorded > 0
+                     ? " — " + probe.requestsRecorded
+                       + " statutory request"
+                       + (probe.requestsRecorded === 1 ? "" : "s")
+                       + " recorded."
+                     : ".")
+                : "Broker coverage: " + probe.brokersStarted + " of "
+                  + probe.brokersTotal + " brokers have a case; "
+                  + probe.brokersGone + " confirmed gone."
+            color: Color.foreground
+            font.pixelSize: Style.font.body
+            wrapMode: Text.Wrap
+          }
+
+          Row {
+            id: coverageBar
+            Layout.fillWidth: true
+            height: 12
+            visible: probe.brokersTotal > 0
+
+            Rectangle {
+              height: parent.height
+              width: parent.width * (probe.brokersTotal > 0
+                     ? probe.brokersGone / probe.brokersTotal : 0)
+              color: Color.foreground
+            }
+            Rectangle {
+              height: parent.height
+              width: parent.width * (probe.brokersTotal > 0
+                     ? Math.max(0, probe.brokersStarted - probe.brokersGone)
+                       / probe.brokersTotal : 0)
+              color: Qt.darker(Color.foreground, 1.6)
+            }
+            Rectangle {
+              height: parent.height
+              width: parent.width * (probe.brokersTotal > 0
+                     ? probe.brokersNotStarted / probe.brokersTotal : 0)
+              color: "transparent"
+              border.color: Qt.darker(Color.foreground, 1.8)
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Style.space(12)
+            visible: probe.brokersTotal > 0
+
+            Text {
+              text: probe.brokersGone + " gone"
+              color: Qt.darker(Color.foreground, 1.5)
+              font.pixelSize: Style.font.caption
+            }
+            Text {
+              text: Math.max(0, probe.brokersStarted - probe.brokersGone)
+                + " in progress"
+              color: Qt.darker(Color.foreground, 1.5)
+              font.pixelSize: Style.font.caption
+            }
+            Text {
+              text: probe.brokersNotStarted + " not started"
+              color: Qt.darker(Color.foreground, 1.5)
+              font.pixelSize: Style.font.caption
+            }
+            Item { Layout.fillWidth: true }
+          }
+        }
+      }
+
       GroupBox {
         Layout.fillWidth: true
         title: "What's next"
@@ -778,71 +1029,122 @@ Item {
           anchors.fill: parent
           spacing: Style.space(8)
 
-          // The engine's four queue groups, as counts. The same
-          // grouping feeds the upstream dashboard, `next`, and the
-          // report; the panel adds nothing and renames nothing.
+          // The engine's four queue groups, as counts — tiles
+          // since SOM-DOC-11146 (same numbers, same labels, drawn
+          // as cards). The same grouping feeds the upstream
+          // dashboard, `next`, and the report; the panel adds
+          // nothing and renames nothing.
           RowLayout {
             Layout.fillWidth: true
             spacing: Style.space(12)
 
-            ColumnLayout {
-              spacing: 0
-              Text {
-                text: String(probe.needsYou)
-                color: Color.foreground
-                font.pixelSize: Style.font.title
-                font.bold: true
-              }
-              Text {
-                text: "need you"
-                color: Qt.darker(Color.foreground, 1.5)
-                font.pixelSize: Style.font.caption
+            Rectangle {
+              color: "transparent"
+              border.color: Qt.darker(Color.foreground, 1.8)
+              radius: Style.cornerRadius
+              implicitWidth: needsYouTile.implicitWidth + 24
+              implicitHeight: needsYouTile.implicitHeight + 14
+
+              ColumnLayout {
+                id: needsYouTile
+                anchors.centerIn: parent
+                spacing: 0
+                Text {
+                  Layout.alignment: Qt.AlignHCenter
+                  text: String(probe.needsYou)
+                  color: Color.foreground
+                  font.pixelSize: Style.font.title
+                  font.bold: true
+                }
+                Text {
+                  Layout.alignment: Qt.AlignHCenter
+                  text: "need you"
+                  color: Qt.darker(Color.foreground, 1.5)
+                  font.pixelSize: Style.font.caption
+                }
               }
             }
 
-            ColumnLayout {
-              spacing: 0
-              Text {
-                text: String(probe.waiting)
-                color: Color.foreground
-                font.pixelSize: Style.font.title
-                font.bold: true
-              }
-              Text {
-                text: "waiting"
-                color: Qt.darker(Color.foreground, 1.5)
-                font.pixelSize: Style.font.caption
+            Rectangle {
+              color: "transparent"
+              border.color: Qt.darker(Color.foreground, 1.8)
+              radius: Style.cornerRadius
+              implicitWidth: waitingTile.implicitWidth + 24
+              implicitHeight: waitingTile.implicitHeight + 14
+
+              ColumnLayout {
+                id: waitingTile
+                anchors.centerIn: parent
+                spacing: 0
+                Text {
+                  Layout.alignment: Qt.AlignHCenter
+                  text: String(probe.waiting)
+                  color: Color.foreground
+                  font.pixelSize: Style.font.title
+                  font.bold: true
+                }
+                Text {
+                  Layout.alignment: Qt.AlignHCenter
+                  text: "waiting"
+                  color: Qt.darker(Color.foreground, 1.5)
+                  font.pixelSize: Style.font.caption
+                }
               }
             }
 
-            ColumnLayout {
-              spacing: 0
-              Text {
-                text: String(probe.overdue)
-                color: probe.overdue > 0 ? Color.accent : Color.foreground
-                font.pixelSize: Style.font.title
-                font.bold: true
-              }
-              Text {
-                text: "overdue"
-                color: probe.overdue > 0 ? Color.accent
-                  : Qt.darker(Color.foreground, 1.5)
-                font.pixelSize: Style.font.caption
+            Rectangle {
+              color: "transparent"
+              border.color: probe.overdue > 0 ? Color.accent
+                : Qt.darker(Color.foreground, 1.8)
+              radius: Style.cornerRadius
+              implicitWidth: overdueTile.implicitWidth + 24
+              implicitHeight: overdueTile.implicitHeight + 14
+
+              ColumnLayout {
+                id: overdueTile
+                anchors.centerIn: parent
+                spacing: 0
+                Text {
+                  Layout.alignment: Qt.AlignHCenter
+                  text: String(probe.overdue)
+                  color: probe.overdue > 0 ? Color.accent : Color.foreground
+                  font.pixelSize: Style.font.title
+                  font.bold: true
+                }
+                Text {
+                  Layout.alignment: Qt.AlignHCenter
+                  text: "overdue"
+                  color: probe.overdue > 0 ? Color.accent
+                    : Qt.darker(Color.foreground, 1.5)
+                  font.pixelSize: Style.font.caption
+                }
               }
             }
 
-            ColumnLayout {
-              spacing: 0
-              Text {
-                text: String(probe.gone)
-                color: Color.foreground
-                font.pixelSize: Style.font.title
-                font.bold: true
-              }
-              Text {
-                text: "gone"
-                color: Qt.darker(Color.foreground, 1.5)
-                font.pixelSize: Style.font.caption
+            Rectangle {
+              color: "transparent"
+              border.color: Qt.darker(Color.foreground, 1.8)
+              radius: Style.cornerRadius
+              implicitWidth: goneTile.implicitWidth + 24
+              implicitHeight: goneTile.implicitHeight + 14
+
+              ColumnLayout {
+                id: goneTile
+                anchors.centerIn: parent
+                spacing: 0
+                Text {
+                  Layout.alignment: Qt.AlignHCenter
+                  text: String(probe.gone)
+                  color: Color.foreground
+                  font.pixelSize: Style.font.title
+                  font.bold: true
+                }
+                Text {
+                  Layout.alignment: Qt.AlignHCenter
+                  text: "gone"
+                  color: Qt.darker(Color.foreground, 1.5)
+                  font.pixelSize: Style.font.caption
+                }
               }
             }
 

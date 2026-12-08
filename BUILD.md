@@ -2,6 +2,34 @@
 
 This record begins with the QML load-gate build, 2026-12-03; earlier build history lives in the repo's commit log and docs.
 
+## The graphical Roster seat — v0.5.8 (2026-12-07)
+
+- **The founder's UX call:** the panel "needs to be much more
+  graphical." The Roster seat now leads with an Overview card
+  set (SOM-DOC-11146), gloss-first — every visual's first line
+  says what it means — and the text seats follow unchanged.
+- **The person card:** the primary's intake standing as a
+  picture — a progress ring over the engine's six-criterion
+  list (patch 180's checked criteria) beside the checklist
+  itself, each piece marked in / missing / optional. Missing
+  required pieces carry the panel's one alert color, the same
+  grammar overdue already used.
+- **Identifier chips:** what the roster holds, by kind, as
+  chips with counts (name · 1, city · 2, …).
+- **Broker coverage:** the campaign's spread across the 34
+  minted broker identities as a segmented bar — gone / in
+  progress / not started, in broker units — with the recorded
+  statutory requests counted in the gloss.
+- **Queue tiles:** the four "What's next" counts are cards
+  now; same numbers, same labels, same grouping.
+- **Data:** bin/ryd-probe gains `intake` and `coverage`
+  blocks (the criteria ported read-only; the probe never
+  imports the engine's write paths). The counts-only law
+  (SOM-DOC-11017) stands untouched: no name, value, or listing
+  URL crosses into QML — the graphics render booleans and
+  tallies. Suite 93/93, QML load gate green on the new bytes.
+  Rendering on the box is the founder's grade, as always.
+
 ## The intake fix — v0.5.7 (2026-12-07)
 
 - **The deadlock, from the installed bytes.** The founder's

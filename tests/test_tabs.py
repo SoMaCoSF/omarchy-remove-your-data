@@ -135,6 +135,102 @@ class ProbeFootprintTests(unittest.TestCase):
             self.assertIn(key, out)
 
 
+class IntakeCoverageProbeTests(unittest.TestCase):
+    """The probe's intake + coverage blocks (SOM-DOC-11146):
+    booleans and counts only, read from a fixture workspace DB."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.state = Path(self.tmp) / "omarchy" / "remove-your-data"
+        self.env = {"XDG_STATE_HOME": self.tmp}
+
+    def probe(self):
+        r = run([str(PROBE)], self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def registry_total(self):
+        records = ROOT / "registry" / "records.jsonl"
+        return sum(1 for ln in records.read_text().splitlines()
+                   if ln.strip())
+
+    def write_db(self, statements):
+        import sqlite3
+        ws = self.state / "workspace"
+        ws.mkdir(parents=True)
+        con = sqlite3.connect(ws / "takedown.db")
+        con.executescript("""
+            CREATE TABLE person (id INTEGER PRIMARY KEY,
+              legal_name TEXT, residency_country TEXT,
+              residency_region TEXT, relationship TEXT,
+              intake_complete INTEGER);
+            CREATE TABLE identifier (id INTEGER PRIMARY KEY,
+              person_id INTEGER, kind TEXT, value TEXT,
+              normalized TEXT, scan INTEGER);
+            CREATE TABLE broker_case (id INTEGER PRIMARY KEY,
+              person_id INTEGER, broker_id INTEGER, status TEXT);
+            CREATE TABLE privacy_request (id INTEGER PRIMARY KEY,
+              person_id INTEGER, kind TEXT);
+        """)
+        for sql, args in statements:
+            con.execute(sql, args)
+        con.commit()
+        con.close()
+
+    def test_empty_state_intake_is_absent_not_invented(self):
+        out = self.probe()
+        intake = out["intake"]
+        self.assertFalse(intake["primary_present"])
+        self.assertFalse(intake["intake_complete"])
+        self.assertIsNone(intake["criteria"])
+        coverage = out["coverage"]
+        self.assertEqual(coverage["brokers_total"], self.registry_total())
+        self.assertEqual(coverage["brokers_started"], 0)
+        self.assertEqual(coverage["brokers_not_started"],
+                         self.registry_total())
+
+    def test_intake_criteria_and_coverage_counts(self):
+        self.write_db([
+            ("INSERT INTO person VALUES (1, 'Fixture Person', 'US', "
+             "'CA', 'self', 1)", ()),
+            ("INSERT INTO identifier (person_id, kind) VALUES (1, 'name')",
+             ()),
+            ("INSERT INTO identifier (person_id, kind) VALUES (1, 'email')",
+             ()),
+            ("INSERT INTO identifier (person_id, kind) VALUES (1, 'city')",
+             ()),
+            ("INSERT INTO identifier (person_id, kind) VALUES (1, 'city')",
+             ()),
+            ("INSERT INTO broker_case (person_id, broker_id, status) "
+             "VALUES (1, 1, 'waiting')", ()),
+            ("INSERT INTO broker_case (person_id, broker_id, status) "
+             "VALUES (1, 2, 'gone')", ()),
+            ("INSERT INTO privacy_request (person_id, kind) "
+             "VALUES (1, 'request')", ()),
+            ("INSERT INTO privacy_request (person_id, kind) "
+             "VALUES (1, 'note')", ()),
+        ])
+        out = self.probe()
+        intake = out["intake"]
+        self.assertTrue(intake["primary_present"])
+        self.assertTrue(intake["intake_complete"])
+        self.assertEqual(intake["people"], 1)
+        self.assertEqual(intake["identifiers_total"], 4)
+        self.assertEqual(intake["identifiers_by_kind"],
+                         {"name": 1, "email": 1, "city": 2})
+        self.assertEqual(intake["criteria"], {
+            "name": True, "residency": True, "locality": True,
+            "email": True, "phone": False, "keep": False})
+        self.assertEqual(intake["criteria_met"], 4)
+        self.assertEqual(intake["blocking_met"], 4)
+        coverage = out["coverage"]
+        self.assertEqual(coverage["brokers_started"], 2)
+        self.assertEqual(coverage["brokers_gone"], 1)
+        self.assertEqual(coverage["brokers_not_started"],
+                         self.registry_total() - 2)
+        self.assertEqual(coverage["requests_recorded"], 1)
+
+
 class DocsVerbTests(unittest.TestCase):
     def test_list_carries_the_four_shipped_docs(self):
         r = run([str(DOCS), "list"])
@@ -194,8 +290,11 @@ class PanelTabWiringTests(unittest.TestCase):
         for tab in ("roster", "cases", "chat", "updates"):
             self.assertIn(f'root.activeTab === "{tab}"', self.qml)
         # The pre-existing groups kept their not-missing gate.
+        # 6 at SOM-DOC-11040; the graphical Overview seat
+        # (SOM-DOC-11146) seats on the roster tab under the
+        # same gate: 7.
         self.assertEqual(
-            self.qml.count('&& probe.state !== "missing"'), 6)
+            self.qml.count('&& probe.state !== "missing"'), 7)
 
     def test_state_and_docs_clause_markers(self):
         for marker in ("ST1", "ST2", "ST3", "ST4", "ST5",

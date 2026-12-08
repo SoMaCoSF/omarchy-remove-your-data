@@ -14,6 +14,11 @@ import Quickshell.Io
 //             "open_clocks":int,"next_due":str|null},
 //    "workspace":str}
 //
+// "intake" and "coverage" (SOM-DOC-11146) ride the same contract:
+// the primary's intake criteria as booleans, identifier counts by
+// kind, and broker coverage in broker units — the graphical
+// Roster seat's data, still counts only.
+//
 // The probe emits counts only. No broker name, no person, no identifier
 // ever crosses into QML: the panel renders the state of the removal
 // campaign, never its contents. A field the probe could not read stays
@@ -128,6 +133,47 @@ Item {
   // true | false | null (null = not read); kept as var on purpose.
   readonly property var chainValid: identity
     ? identity.chain_valid : null
+
+  // Intake views (SOM-DOC-11146): the primary's intake standing
+  // as booleans and counts — the graphical Roster seat's person
+  // card reads exactly these. criteria is the engine's six-item
+  // checked list as {name, residency, locality, email, phone,
+  // keep} booleans, or null when no primary exists.
+  readonly property var intake: status && status.intake
+    ? status.intake : null
+  readonly property bool primaryPresent: !!(intake && intake.primary_present)
+  readonly property bool intakeComplete: !!(intake && intake.intake_complete)
+  readonly property int peopleCount: intake
+    ? Number(intake.people || 0) : 0
+  readonly property int identifiersTotal: intake
+    ? Number(intake.identifiers_total || 0) : 0
+  readonly property var identsByKind: intake && intake.identifiers_by_kind
+    ? intake.identifiers_by_kind : ({})
+  readonly property var criteria: intake && intake.criteria
+    ? intake.criteria : null
+  readonly property int criteriaMet: intake
+    ? Number(intake.criteria_met || 0) : 0
+  readonly property int criteriaTotal: intake
+    ? Number(intake.criteria_total || 6) : 6
+  readonly property int blockingMet: intake
+    ? Number(intake.blocking_met || 0) : 0
+  readonly property int blockingTotal: intake
+    ? Number(intake.blocking_total || 4) : 4
+
+  // Coverage views (SOM-DOC-11146): the campaign's spread across
+  // the minted broker registry, in broker units.
+  readonly property var coverage: status && status.coverage
+    ? status.coverage : null
+  readonly property int brokersTotal: coverage
+    ? Number(coverage.brokers_total || 0) : 0
+  readonly property int brokersStarted: coverage
+    ? Number(coverage.brokers_started || 0) : 0
+  readonly property int brokersGone: coverage
+    ? Number(coverage.brokers_gone || 0) : 0
+  readonly property int brokersNotStarted: coverage
+    ? Number(coverage.brokers_not_started || 0) : 0
+  readonly property int requestsRecorded: coverage
+    ? Number(coverage.requests_recorded || 0) : 0
 
   // Footprint views (SOM-DOC-11040, panel standard ST3): the
   // state dir and the byte sizes of its named contents; a size
