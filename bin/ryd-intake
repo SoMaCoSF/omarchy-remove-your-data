@@ -1,0 +1,76 @@
+#!/bin/bash
+# Ghost Catalog: SOM-DOC-11145 | somacomarchy.removeyourdata | SoMaCoSF
+# somacomarchy.removeyourdata intake: the terminal path into the
+# roster for the primary person (engine patch 180, SOM-DOC-11145).
+#
+# The dashboard's roster form is one intake surface; this verb is
+# the other, and it never meets the browser origin gate. It wraps
+# the engine's own commands and adds nothing of its own:
+#
+#   ryd-intake primary --name "Legal Name" [--country US] [--region CA]
+#       -> ryd.py add-primary (prints the new person id)
+#   ryd-intake ident --person-id N --kind email --value <value>
+#       -> ryd.py add-ident (kinds: name alias address prior_address
+#          city phone email dob maid vin keep_host keep_url other)
+#   ryd-intake complete [--person-id N]
+#       -> ryd.py intake-complete (defaults to the primary; refuses
+#          with the unmet criteria named)
+#   ryd-intake readiness
+#       -> ryd.py intake-complete --check (the criteria list, no write)
+#
+# Guards only (engine installed, workspace present) plus one log
+# line per run in logs/intake.log. The log records the act and, for
+# ident, the field KIND — never a value: names, mailboxes, and
+# numbers live in the workspace DB and in no log.
+#
+# Usage: ryd-intake <primary|ident|complete|readiness> [engine args...]
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/remove-your-data"
+engine_dir="$state_dir/engine"
+workspace="$state_dir/workspace"
+log_file="$state_dir/logs/intake.log"
+stamp() { date -Iseconds; }
+
+usage() {
+  echo "usage: ryd-intake <primary|ident|complete|readiness> [engine args...]" >&2
+  exit 2
+}
+
+cmd="${1:-}"
+case "$cmd" in
+  primary) argv=(add-primary) ;;
+  ident) argv=(add-ident) ;;
+  complete) argv=(intake-complete) ;;
+  readiness) argv=(intake-complete --check) ;;
+  *) usage ;;
+esac
+shift
+
+if [[ ! -f $engine_dir/scripts/ryd.py ]]; then
+  echo "ryd-intake: engine not installed — run ryd-install first" >&2
+  exit 1
+fi
+if [[ ! -f $workspace/takedown.db ]]; then
+  echo "ryd-intake: no workspace yet — run ryd-install first (it creates $workspace)" >&2
+  exit 1
+fi
+
+# The one datum the log may carry for an ident run: the field kind.
+kind=""
+if [[ $cmd == ident ]]; then
+  prev=""
+  for a in "$@"; do
+    if [[ $prev == --kind ]]; then kind="$a"; fi
+    prev="$a"
+  done
+fi
+
+mkdir -p "$state_dir/logs"
+out="$(python3 "$engine_dir/scripts/ryd.py" "${argv[@]}" --workspace "$workspace" "$@" 2>&1)"
+rc=$?
+line="[$(stamp)] $cmd rc=$rc"
+if [[ $cmd == ident && -n $kind ]]; then line="$line kind=$kind"; fi
+if [[ $cmd == primary && $rc -eq 0 && $out =~ ^[0-9]+$ ]]; then line="$line id=$out"; fi
+echo "$line" >> "$log_file"
+echo "$out"
+exit $rc

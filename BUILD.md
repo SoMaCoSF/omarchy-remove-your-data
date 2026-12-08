@@ -2,6 +2,42 @@
 
 This record begins with the QML load-gate build, 2026-12-03; earlier build history lives in the repo's commit log and docs.
 
+## The intake fix — v0.5.7 (2026-12-07)
+
+- **The deadlock, from the installed bytes.** The founder's
+  standing blocker — "being able to put my data into it" — is
+  structural in the pinned engine (pin e5d69b2, patches 11/17):
+  the store is empty (person 0, identifier 0) and no production
+  path can fill it. The only `self` insert in the engine is the
+  demo seed; `add-person` excludes `self` from its choices; the
+  dashboard coerces `self` to `other`; and
+  `refresh_family_intake` returns early for `self`, so
+  `intake_complete` is never written for the primary while
+  `pack`, `law-request`, and `serp-check` all gate on it.
+  Upstream PR #43 was the fix; it sits in the queue as patch 150,
+  DROPPED after apply conflicts, and PATCHES.md records that
+  onboarding is "impossible without raw SQL."
+- **Patch 180 (fork-local, SOM-DOC-11145)** re-exports #43's
+  intent against the post-170 tree: `add-primary` creates the
+  one primary (self consent, stated residency, workspace
+  timezone/cadence/anonymity defaults, its `name` identifier),
+  and `intake-complete` sets the flag only against a checked
+  criteria list from SKILL.md section 1 — legal name; residency
+  with a state/province where Q2 requires one; a current city
+  or address; a mailbox the person can open — refusing with the
+  unmet criteria named. `--check` reports the list without
+  writing. Family members still complete through their own
+  consent + email path. Engine suite 204 → 212 OK (the new
+  tests/test_primary_intake.py); the patch applies cleanly to
+  the post-170 tree and reproduces the exercised bytes exactly.
+- **bin/ryd-intake** is the plugin's terminal intake surface
+  (ryd-next guard + log pattern): primary / ident / complete /
+  readiness over the engine's commands, so intake never meets
+  the dashboard origin gate. Its log records the act and the
+  field kind, never a value. Exercised on OMEN-02 against a DB
+  snapshot with a fictional primary only, restored to 0/0
+  after (BUILD-NOTE-11145.md).
+
 ## ryd-ask gains the Infomarchy writer — v0.5.6 (2026-12-03)
 
 - **This completes the surface's record.** The v0.5.5

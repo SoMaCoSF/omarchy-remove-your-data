@@ -103,7 +103,9 @@ reproduced the applied/dropped split below exactly.
 | 160 | [#56](https://github.com/k7cfo/remove-your-data/pull/56) | Report database, file and pipe errors as one-line messages instead of tracebacks | A service needs one-line errors and exit codes its panel can show. On master, `main()` had no top-level handler, so routine DB and file errors dumped raw tracebacks. | DROPPED — `git apply` fails at scripts/ryd.py:2315; `--3way` leaves unresolved conflicts in scripts/ryd.py. Recorded, not forced. |
 | 170 | fork-local — no upstream PR (SoMaCoSF/remove-your-data, branch `plugin-baseline`) | Dashboard origin gate: compare parsed authority instead of raw strings, log every gate refusal, refuse with a reason and a remedy | The dashboard is the panel's write surface, and on the post-queue tree the POST origin check compared the Origin's raw netloc to the raw Host header — so the operator's own browser was refused with a bare `403 cross-origin POST refused` whenever the two spelled the same loopback authority differently (`localhost` vs `127.0.0.1` vs `[::1]`, or a default port written on one side only), blocking intake itself. The rework (`post_origin_verdict`) compares parsed hostname + effective port, treats the three loopback spellings as interchangeable, and normalizes default ports. The CSRF boundary is unchanged: a non-loopback origin host, or any port mismatch, is still refused, and the hostile-shape regression test stands unmodified. An opaque Origin (`null`) stays refused — indistinguishable from a hostile sandboxed form — but the refusal body now says why and gives the remedy. Every gate refusal (Host, client, origin) logs one stderr line with gate, reason, and the header values the decision turned on. Adjacent to dropped #75 (strict Host parsing, no fail-open on an unusable Referer): this patch implements none of #75's three items — the pin's Referer-fallback semantics are unchanged and #75 stays dropped on its own merits. | APPLIED — added 2026-12-02 (see "Queue addition" below): plain `git apply` on the post-queue tree, no `--3way` needed; suite 193 → 204 OK; the patched `scripts/ryd.py` and `tests/test_ryd.py` are byte-identical to the fork tree where the fix was authored and exercised. Its 11 tests are the diagnosis matrix (own-browser shapes pass, hostile shapes refuse). |
 
-**Tally: 10 applied (2 via --3way), 6 dropped, 0 forced.** Both fatal
+| 180 | fork-local — no upstream PR (SoMaCoSF/remove-your-data, branch `plugin-baseline`) | Intake deadlock fix: `add-primary` + criteria-checked `intake-complete` (re-export of dropped #43's intent against the post-170 tree) | On the post-queue tree the deadlock #43 was written against still stands, verified on the founder's machine: the store is empty and no production path can fill it — the only `self` insert in the engine is the demo seed, `add-person` excludes `self`, the dashboard coerces it to `other`, and `refresh_family_intake` returns early for `self`, so `intake_complete` is never written for the primary while `pack`, `law-request`, and `serp-check` all gate on it. The re-export adds `add_primary_person` (the one primary: self consent, stated residency, workspace timezone/cadence/anonymity defaults, its `name` identifier) and `complete_intake`, which sets the flag only against a checked criteria list drawn from SKILL.md section 1 — legal name; residency, with a state/province where Q2 requires one; a current city or address; a mailbox the person can open — and refuses with the unmet criteria named; `intake-complete --check` reports the list without writing. Family members still complete through their own consent + email path, unchanged. The plugin's terminal intake surface is `bin/ryd-intake` (SOM-DOC-11145). | APPLIED — added 2026-12-07 (see "Queue addition" below): plain `git apply` on the post-170 tree, no `--3way` needed; coverage is the new `tests/test_primary_intake.py` in the patch-170 style (the first-session flow to a search pack, the criteria refusal, check mode, the one-primary rule). |
+
+**Tally: 11 applied (2 via --3way), 6 dropped, 0 forced.** Both fatal
 patches (#25, #47) applied cleanly. The six drops share one shape:
 each collides textually in `scripts/ryd.py` with an earlier patch in
 the queue that edits the same region (the monolith is the campaign's
@@ -143,3 +145,38 @@ every other entry. On the box it lands the next time the engine is
 rebuilt from the queue (`bin/ryd-install` re-applies the whole queue
 from the pin; `bin/ryd-update` re-applies it when upstream master
 moves).
+
+## Queue addition — 180 (2026-12-07, this VM)
+
+Patch 180 is the queue's second fork-local entry: the re-export of
+dropped #43's intent against the post-170 tree. The deadlock it
+closes was verified live on the founder's machine, where the store
+stands empty (person 0, identifier 0): no production path creates
+the primary person, and the flag that unlocks `pack`,
+`law-request`, and `serp-check` is unwritable for them. It was
+authored and exercised in the fork after the founder directed the
+fix (SOM-DOC-11145).
+
+Method: the fork's post-170 working tree is the patch's base
+(170's record stands: the patched `scripts/ryd.py` is
+byte-identical to it). 180 was generated from that tree, verified
+to apply cleanly to it, and the application reproduces the
+exercised bytes exactly. Per rule 5 the patch carries code and
+tests only (`scripts/ryd.py` + `tests/test_primary_intake.py`);
+the fork's own doc and changelog updates ride the fork, not the
+queue.
+
+| Tree | Tests | Result |
+|---|---|---|
+| Pin + queue (as above) | 193 | OK |
+| Pin + queue + 170 | 204 | OK |
+| Pin + queue + 170 + 180 | 212 | OK |
+
+180 ships last in the queue because it was written against the
+post-170 roster region — the same region that defeated #43's
+original patch. If a future upstream merge moves that region, 180
+follows the same drop discipline as every other entry. On the box
+it lands the next time the engine is rebuilt from the queue
+(`bin/ryd-install` re-applies the whole queue from the pin). The
+plugin's terminal intake surface is `bin/ryd-intake`
+(SOM-DOC-11145).

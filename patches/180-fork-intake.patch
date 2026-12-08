@@ -1,0 +1,314 @@
+diff --git a/scripts/ryd.py b/scripts/ryd.py
+--- a/scripts/ryd.py
++++ b/scripts/ryd.py
+@@ -1801,6 +1801,104 @@
+     return pid
+ 
+ 
++def add_primary_person(
++    con: sqlite3.Connection, name: str, country: str = "US", region: str | None = None
++) -> int:
++    """Create the primary (self) roster person; there can be only one."""
++    name = " ".join((name or "").split())
++    if not name:
++        raise ValueError("Name required.")
++    existing = con.execute(
++        "SELECT id FROM person WHERE relationship = 'self' ORDER BY id LIMIT 1"
++    ).fetchone()
++    if existing:
++        raise ValueError(f"A primary person already exists (id {existing['id']}).")
++    if con.execute("SELECT COUNT(*) FROM person").fetchone()[0] >= MAX_PEOPLE:
++        raise ValueError("Household cap is 12 people.")
++    country = (country or "US").strip().upper()
++    region = (region or "").strip().upper() or None
++    defaults = get_settings(con)
++    con.execute(
++        """
++        INSERT INTO person (
++          legal_name, residency_country, residency_region, timezone,
++          cadence_hours, anonymity_mode, household_scope, relationship,
++          consent_basis, active, drop_filed, intake_complete, created_at_utc
++        ) VALUES (?, ?, ?, ?, ?, ?, 0, 'self', 'self', 1, 0, 0, ?)
++        """,
++        (name, country, region, defaults["timezone"], int(defaults["cadence_hours"]),
++         defaults["anonymity_mode"], utc_iso()),
++    )
++    pid = int(con.execute("SELECT last_insert_rowid()").fetchone()[0])
++    add_identifier(con, pid, "name", name)
++    return pid
++
++
++# Countries whose intake (SKILL.md section 1, Q2) requires a state or
++# province on the person row, not just a country.
++REGION_COUNTRIES = ("US", "CA", "AU")
++
++
++def intake_criteria(con: sqlite3.Connection, person_id: int) -> list[dict[str, object]]:
++    """The section 1 required set for a person, as a checked list.
++
++    Each row: key, label, ok, blocking. The blocking rows are the stored
++    facts intake completion stands on: a legal name, residency (with a
++    state/province where Q2 requires one), a current city or address,
++    and a mailbox the person can open. The rest of the nine questions
++    either ride person-row defaults (cadence, anonymity) or accept an
++    explicit "none" that leaves no row to check (phones, keep sites),
++    so they are reported, never enforced.
++    """
++    person = con.execute("SELECT * FROM person WHERE id = ?", (person_id,)).fetchone()
++    if not person:
++        raise ValueError(f"No such person {person_id}.")
++    kinds = {
++        row[0]
++        for row in con.execute(
++            "SELECT DISTINCT kind FROM identifier WHERE person_id = ?", (person_id,)
++        )
++    }
++    country = (person["residency_country"] or "").strip().upper()
++    region = (person["residency_region"] or "").strip()
++    return [
++        {"key": "name", "label": "legal name (Q1)", "blocking": True,
++         "ok": bool((person["legal_name"] or "").strip()) and "name" in kinds},
++        {"key": "residency", "label": "residency country + state/province (Q2)",
++         "blocking": True,
++         "ok": bool(country) and (country not in REGION_COUNTRIES or bool(region))},
++        {"key": "locality", "label": "current city or address (Q3)", "blocking": True,
++         "ok": bool(kinds & {"city", "address"})},
++        {"key": "email", "label": "a mailbox the person can open (Q5)", "blocking": True,
++         "ok": "email" in kinds},
++        {"key": "phone", "label": "phones on listings, or none (Q4)", "blocking": False,
++         "ok": "phone" in kinds},
++        {"key": "keep", "label": "sites to keep, or defaults (Q9)", "blocking": False,
++         "ok": bool(kinds & {"keep_host", "keep_url"})},
++    ]
++
++
++def complete_intake(con: sqlite3.Connection, person_id: int) -> list[dict[str, object]]:
++    """Mark the primary's intake finished, against the checked criteria list."""
++    row = con.execute(
++        "SELECT relationship FROM person WHERE id = ?", (person_id,)
++    ).fetchone()
++    if not row:
++        raise ValueError(f"No such person {person_id}.")
++    if row["relationship"] != "self":
++        raise ValueError(
++            "Only the primary person is completed by hand; a family member completes "
++            "when they have a confirmed consent and their own email."
++        )
++    criteria = intake_criteria(con, person_id)
++    missing = [c for c in criteria if c["blocking"] and not c["ok"]]
++    if missing:
++        names = ", ".join(str(c["key"]) for c in missing)
++        raise ValueError(f"Intake criteria unmet: {names}.")
++    con.execute("UPDATE person SET intake_complete = 1 WHERE id = ?", (person_id,))
++    return criteria
++
++
+ def row_id(raw: str | None) -> int:
+     """Parse a posted row id; anything SQLite cannot bind is a plain bad request."""
+     value = int((raw or "0").strip() or "0")
+@@ -2664,6 +2762,63 @@
+     return 0
+ 
+ 
++def cmd_add_primary(args: argparse.Namespace) -> int:
++    db = args.workspace / "takedown.db"
++    if not db.exists():
++        print("missing workspace — run init first", file=sys.stderr)
++        return 1
++    try:
++        with connect(db, readonly=False) as con:
++            pid = add_primary_person(con, args.name, args.country, args.region)
++            clear_sample(con)
++            con.commit()
++    except (ValueError, sqlite3.Error) as exc:
++        print(exc, file=sys.stderr)
++        return 1
++    print(pid)
++    return 0
++
++
++def _primary_id(con: sqlite3.Connection) -> int | None:
++    row = con.execute(
++        "SELECT id FROM person WHERE relationship = 'self' ORDER BY id LIMIT 1"
++    ).fetchone()
++    return int(row[0]) if row else None
++
++
++def cmd_intake_complete(args: argparse.Namespace) -> int:
++    db = args.workspace / "takedown.db"
++    if not db.exists():
++        print("missing workspace — run init first", file=sys.stderr)
++        return 1
++    try:
++        with connect(db, readonly=bool(args.check)) as con:
++            pid = args.person_id or _primary_id(con)
++            if pid is None:
++                print("no primary person yet — run add-primary first", file=sys.stderr)
++                return 1
++            if args.check:
++                criteria = intake_criteria(con, pid)
++            else:
++                criteria = complete_intake(con, pid)
++                con.commit()
++    except (ValueError, sqlite3.Error) as exc:
++        print(exc, file=sys.stderr)
++        return 1
++    for c in criteria:
++        mark = "ok" if c["ok"] else ("MISSING" if c["blocking"] else "open")
++        print(f"{c['key']}: {mark} — {c['label']}")
++    if args.check:
++        unmet = [c for c in criteria if c["blocking"] and not c["ok"]]
++        if unmet:
++            print("intake incomplete: " + ", ".join(str(c["key"]) for c in unmet))
++            return 1
++        print("ready: intake criteria met")
++        return 0
++    print("ok")
++    return 0
++
++
+ 
+ def _report_module():
+     here = str(Path(__file__).resolve().parent)
+@@ -3511,6 +3666,19 @@
+     ai.add_argument("--value", required=True)
+     ai.set_defaults(func=cmd_add_ident)
+ 
++    apr = sub.add_parser("add-primary", help="create the primary person (SKILL.md section 1, intake)")
++    apr.add_argument("--workspace", type=Path, required=True)
++    apr.add_argument("--name", required=True)
++    apr.add_argument("--country", default="US", help="two-letter country code (default US)")
++    apr.add_argument("--region", help="state or province code, e.g. CA")
++    apr.set_defaults(func=cmd_add_primary)
++
++    ic = sub.add_parser("intake-complete", help="mark the primary's intake finished (checked criteria list; --check only reports)")
++    ic.add_argument("--workspace", type=Path, required=True)
++    ic.add_argument("--person-id", type=int, help="default: the primary person")
++    ic.add_argument("--check", action="store_true", help="report the criteria without writing")
++    ic.set_defaults(func=cmd_intake_complete)
++
+     pk = sub.add_parser("pack", help="print search queries for consented people")
+     pk.add_argument("--workspace", type=Path, required=True)
+     pk.add_argument("--person-id", type=int)
+diff --git a/tests/test_primary_intake.py b/tests/test_primary_intake.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_primary_intake.py
+@@ -0,0 +1,117 @@
++# SPDX-License-Identifier: Apache-2.0
++# Copyright 2026 Nick Newsom (@k7cfo) — https://github.com/k7cfo/remove-your-data
++from __future__ import annotations
++
++import contextlib
++import io
++import unittest
++
++import test_ryd as support
++
++ryd = support.ryd
++
++
++class PrimaryIntakeTests(support.WorkspaceCase):
++    def cli(self, *argv: str) -> tuple[int, str, str]:
++        out, err = io.StringIO(), io.StringIO()
++        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
++            rc = ryd.main([argv[0], "--workspace", str(self.workspace), *argv[1:]])
++        return rc, out.getvalue(), err.getvalue()
++
++    def make_primary(self) -> int:
++        rc, out, _ = self.cli("add-primary", "--name", "Janie  Public", "--region", "ga")
++        self.assertEqual((rc, out.strip()), (0, "1"))
++        return 1
++
++    def fill_criteria(self, pid: int = 1) -> None:
++        self.assertEqual(
++            self.cli("add-ident", "--person-id", str(pid), "--kind", "email",
++                     "--value", "janie@example.com")[0], 0)
++        self.assertEqual(
++            self.cli("add-ident", "--person-id", str(pid), "--kind", "city",
++                     "--value", "Atlanta, GA")[0], 0)
++
++    def test_first_session_flow_reaches_a_search_pack(self) -> None:
++        self.make_primary()
++        rc, _, err = self.cli("pack")
++        self.assertEqual(rc, 1)
++        self.assertIn("intake is incomplete", err)
++        self.fill_criteria()
++        self.assertEqual(self.cli("intake-complete", "--person-id", "1")[0], 0)
++        rc, out, _ = self.cli("pack")
++        self.assertEqual(rc, 0)
++        self.assertIn('"Janie Public"', out)
++        with self.connect(readonly=True) as con:
++            row = con.execute(
++                "SELECT relationship, consent_basis, residency_region FROM person"
++            ).fetchone()
++        self.assertEqual(tuple(row), ("self", "self", "GA"))
++
++    def test_intake_complete_refuses_until_the_criteria_are_met(self) -> None:
++        self.make_primary()
++        rc, _, err = self.cli("intake-complete", "--person-id", "1")
++        self.assertEqual(rc, 1)
++        self.assertIn("Intake criteria unmet", err)
++        self.assertIn("locality", err)
++        self.assertIn("email", err)
++        with self.connect(readonly=True) as con:
++            flag = con.execute("SELECT intake_complete FROM person").fetchone()[0]
++        self.assertEqual(flag, 0)
++
++    def test_check_mode_reports_without_writing(self) -> None:
++        self.make_primary()
++        rc, out, _ = self.cli("intake-complete", "--check")
++        self.assertEqual(rc, 1)
++        self.assertIn("intake incomplete: locality, email", out)
++        self.fill_criteria()
++        rc, out, _ = self.cli("intake-complete", "--check")
++        self.assertEqual(rc, 0)
++        self.assertIn("ready: intake criteria met", out)
++        with self.connect(readonly=True) as con:
++            flag = con.execute("SELECT intake_complete FROM person").fetchone()[0]
++        self.assertEqual(flag, 0)
++
++    def test_intake_complete_defaults_to_the_primary(self) -> None:
++        self.make_primary()
++        self.fill_criteria()
++        self.assertEqual(self.cli("intake-complete")[0], 0)
++        with self.connect(readonly=True) as con:
++            flag = con.execute("SELECT intake_complete FROM person").fetchone()[0]
++        self.assertEqual(flag, 1)
++
++    def test_only_one_primary(self) -> None:
++        self.assertEqual(self.cli("add-primary", "--name", "A")[0], 0)
++        rc, _, err = self.cli("add-primary", "--name", "B")
++        self.assertEqual(rc, 1)
++        self.assertIn("already exists", err)
++
++    def test_name_is_required(self) -> None:
++        rc, _, err = self.cli("add-primary", "--name", "   ")
++        self.assertEqual(rc, 1)
++        self.assertIn("Name required", err)
++
++    def test_intake_complete_is_for_the_primary_only(self) -> None:
++        self.cli("add-primary", "--name", "A")
++        self.cli("add-person", "--name", "Kid", "--relationship", "child",
++                 "--consent", "parent_of_minor")
++        rc, _, err = self.cli("intake-complete", "--person-id", "2")
++        self.assertEqual(rc, 1)
++        self.assertIn("primary", err)
++        rc, _, err = self.cli("intake-complete", "--person-id", "99")
++        self.assertEqual(rc, 1)
++        self.assertIn("No such person 99", err)
++
++    def test_new_primary_takes_the_workspace_defaults(self) -> None:
++        with self.connect() as con:
++            ryd.apply_settings(con, {"cadence": "1d", "anonymity_mode": "max",
++                                     "timezone": "UTC"})
++            con.commit()
++        self.cli("add-primary", "--name", "A")
++        with self.connect(readonly=True) as con:
++            row = con.execute(
++                "SELECT cadence_hours, anonymity_mode FROM person").fetchone()
++        self.assertEqual(tuple(row), (24, "max"))
++
++
++if __name__ == "__main__":
++    unittest.main()
